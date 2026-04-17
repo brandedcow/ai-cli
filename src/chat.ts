@@ -4,7 +4,7 @@ import { render } from "ink";
 import { getClient } from "./client.js";
 import { BASE_SYSTEM_PROMPT, buildSystemPrompt, MAX_TOKENS, DEFAULT_MODEL } from "./config.js";
 import { streamOllama, DEFAULT_OLLAMA_MODEL } from "./ollama.js";
-import { TOOLS, executeTool, toOllamaTools } from "./tools.js";
+import { TOOLS, executeTool, toOllamaTools, type ToolStatus } from "./tools.js";
 import { App } from "./ui/App.js";
 
 type Message = Anthropic.MessageParam;
@@ -19,7 +19,7 @@ export async function streamResponse(
     name: string,
     input: Record<string, unknown>,
     result: string,
-    status: "success" | "denied"
+    status: ToolStatus
   ) => void,
   onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
@@ -47,7 +47,7 @@ async function streamAnthropicWithTools(
     name: string,
     input: Record<string, unknown>,
     result: string,
-    status: "success" | "denied"
+    status: ToolStatus
   ) => void,
   onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
@@ -138,13 +138,16 @@ async function streamAnthropicWithTools(
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
         const approved = onToolConfirm ? await onToolConfirm(block.name, input) : true;
-        const result = approved ? executeTool(block.name, input) : "[tool execution denied by user]";
-        onToolCall?.(block.name, input, result, approved ? "success" : "denied");
+        const { ok, result } = approved
+          ? executeTool(block.name, input)
+          : { ok: false, result: "[tool execution denied by user]" };
+        const status = !approved ? "denied" : ok ? "success" : "error";
+        onToolCall?.(block.name, input, result, status);
         toolResults.push({
           type: "tool_result",
           tool_use_id: block.id,
           content: result,
-          is_error: !approved,
+          is_error: !approved || !ok,
         });
       }
     }
@@ -164,7 +167,7 @@ async function streamOllamaWithTools(
     name: string,
     input: Record<string, unknown>,
     result: string,
-    status: "success" | "denied"
+    status: ToolStatus
   ) => void,
   onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
@@ -197,8 +200,11 @@ async function streamOllamaWithTools(
     for (const tc of toolCalls) {
       const { name, arguments: args } = tc.function;
       const approved = onToolConfirm ? await onToolConfirm(name, args) : true;
-      const result = approved ? executeTool(name, args) : "[tool execution denied by user]";
-      onToolCall?.(name, args, result, approved ? "success" : "denied");
+      const { ok, result } = approved
+        ? executeTool(name, args)
+        : { ok: false, result: "[tool execution denied by user]" };
+      const status = !approved ? "denied" : ok ? "success" : "error";
+      onToolCall?.(name, args, result, status);
       currentMessages.push({
         role: "tool",
         tool_call_id: tc.id,
@@ -243,7 +249,7 @@ export async function runAsk(
     provider,
     undefined,
     (name, _input, result, status) => {
-      const icon = status === "success" ? "🟢" : status === "denied" ? "❌" : "⚙";
+      const icon = status === "success" ? "🟢" : status === "denied" ? "❌" : status === "error" ? "🔴" : "⚙";
       process.stdout.write(`\n[tool: ${icon} ${name}] ${result}\n\nAI: `);
     }
   );

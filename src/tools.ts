@@ -462,25 +462,27 @@ function handleLogStreamer(input: Input): string {
 // Dispatcher
 // ---------------------------------------------------------------------------
 
-export function executeTool(name: string, input: Record<string, unknown>): string {
+export function executeTool(name: string, input: Record<string, unknown>): { ok: boolean; result: string } {
   try {
     switch (name) {
-      case "shell_exec":    return handleShellExec(input);
-      case "file_manager":  return handleFileManager(input);
-      case "proc_monitor":  return handleProcMonitor(input);
-      case "sys_telemetry": return handleSysTelemetry(input);
-      case "net_tool":      return handleNetTool(input);
-      case "svc_control":   return handleSvcControl(input);
-      case "pkg_manager":   return handlePkgManager(input);
-      case "perm_admin":    return handlePermAdmin(input);
-      case "cron_manager":  return handleCronManager(input);
-      case "log_streamer":  return handleLogStreamer(input);
-      default:              return `Unknown tool: ${name}`;
+      case "shell_exec":    return { ok: true, result: handleShellExec(input) };
+      case "file_manager":  return { ok: true, result: handleFileManager(input) };
+      case "proc_monitor":  return { ok: true, result: handleProcMonitor(input) };
+      case "sys_telemetry": return { ok: true, result: handleSysTelemetry(input) };
+      case "net_tool":      return { ok: true, result: handleNetTool(input) };
+      case "svc_control":   return { ok: true, result: handleSvcControl(input) };
+      case "pkg_manager":   return { ok: true, result: handlePkgManager(input) };
+      case "perm_admin":    return { ok: true, result: handlePermAdmin(input) };
+      case "cron_manager":  return { ok: true, result: handleCronManager(input) };
+      case "log_streamer":  return { ok: true, result: handleLogStreamer(input) };
+      default:              return { ok: false, result: `Unknown tool: ${name}` };
     }
   } catch (err: unknown) {
-    return err instanceof Error ? err.message : String(err);
+    return { ok: false, result: err instanceof Error ? err.message : String(err) };
   }
 }
+
+export type ToolStatus = "success" | "denied" | "error";
 
 // ---------------------------------------------------------------------------
 // Ollama format

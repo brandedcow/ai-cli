@@ -1,10 +1,11 @@
 import { Box, Text } from "ink";
+import { type ToolStatus } from "../tools.js";
 
 export type ToolCallRecord = {
   name: string;
   input: Record<string, unknown>;
   result: string;
-  status?: "success" | "denied";
+  status?: ToolStatus;
 };
 
 export function ToolCall({ record }: { record: ToolCallRecord }) {
@@ -13,7 +14,7 @@ export function ToolCall({ record }: { record: ToolCallRecord }) {
   const shortResult =
     record.result.length > 200 ? record.result.slice(0, 200) + "…" : record.result;
 
-  const statusIcon = record.status === "success" ? "🟢" : record.status === "denied" ? "❌" : "⚙";
+  const statusIcon = record.status === "success" ? "🟢" : record.status === "denied" ? "❌" : record.status === "error" ? "🔴" : "⚙";
 
   return (
     <Box flexDirection="column" marginBottom={1} paddingLeft={2}>
