@@ -15,7 +15,12 @@ export async function streamResponse(
   system: string,
   provider: string = "anthropic",
   onToken?: (token: string, isThinking: boolean) => void,
-  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void,
+  onToolCall?: (
+    name: string,
+    input: Record<string, unknown>,
+    result: string,
+    status: "success" | "denied"
+  ) => void,
   onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
   const finalSystem = buildSystemPrompt(system);
@@ -38,7 +43,12 @@ async function streamAnthropicWithTools(
   model: string,
   system: string,
   onToken?: (token: string, isThinking: boolean) => void,
-  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void,
+  onToolCall?: (
+    name: string,
+    input: Record<string, unknown>,
+    result: string,
+    status: "success" | "denied"
+  ) => void,
   onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
   const client = getClient();
@@ -104,7 +114,14 @@ async function streamAnthropicWithTools(
       .filter((b): b is Block => b != null)
       .map((b) => {
         if (b.type === "text") return { type: "text" as const, text: b.text };
-        if (b.type === "thinking") return { type: "thinking" as const, thinking: b.thinking, signature: b.signature };
+        if (b.type === "thinking") {
+          const block: Anthropic.Messages.ThinkingBlockParam = {
+            type: "thinking",
+            thinking: b.thinking,
+            signature: b.signature!,
+          };
+          return block;
+        }
         return {
           type: "tool_use" as const,
           id: b.id,
@@ -116,14 +133,19 @@ async function streamAnthropicWithTools(
     currentMessages = [...currentMessages, { role: "assistant", content: assistantContent }];
 
     // Execute each tool, notify caller, collect results
-    const toolResults: Array<{ type: "tool_result"; tool_use_id: string; content: string }> = [];
+    const toolResults: Array<Anthropic.Messages.ToolResultBlockParam> = [];
     for (const block of blocks) {
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
         const approved = onToolConfirm ? await onToolConfirm(block.name, input) : true;
         const result = approved ? executeTool(block.name, input) : "[tool execution denied by user]";
-        onToolCall?.(block.name, input, result);
-        toolResults.push({ type: "tool_result", tool_use_id: block.id, content: result });
+        onToolCall?.(block.name, input, result, approved ? "success" : "denied");
+        toolResults.push({
+          type: "tool_result",
+          tool_use_id: block.id,
+          content: result,
+          is_error: !approved,
+        });
       }
     }
 
@@ -138,7 +160,12 @@ async function streamOllamaWithTools(
   model: string,
   system: string,
   onToken?: (token: string, isThinking: boolean) => void,
-  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void,
+  onToolCall?: (
+    name: string,
+    input: Record<string, unknown>,
+    result: string,
+    status: "success" | "denied"
+  ) => void,
   onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
   let currentMessages = [...messages] as any[];
@@ -171,7 +198,7 @@ async function streamOllamaWithTools(
       const { name, arguments: args } = tc.function;
       const approved = onToolConfirm ? await onToolConfirm(name, args) : true;
       const result = approved ? executeTool(name, args) : "[tool execution denied by user]";
-      onToolCall?.(name, args, result);
+      onToolCall?.(name, args, result, approved ? "success" : "denied");
       currentMessages.push({
         role: "tool",
         tool_call_id: tc.id,
@@ -215,8 +242,9 @@ export async function runAsk(
     system,
     provider,
     undefined,
-    (name, _input, result) => {
-      process.stdout.write(`\n[tool: ${name}] ${result}\n\nAI: `);
+    (name, _input, result, status) => {
+      const icon = status === "success" ? "🟢" : status === "denied" ? "❌" : "⚙";
+      process.stdout.write(`\n[tool: ${icon} ${name}] ${result}\n\nAI: `);
     }
   );
 }

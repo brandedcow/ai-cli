@@ -4,6 +4,7 @@ import { InfoBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
 import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { ConfirmBar } from "./ConfirmBar.js";
+import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";
 import { InputBar } from "./InputBar.js";
 import { streamResponse } from "../chat.js";
 
@@ -83,10 +84,10 @@ export function App({ model, provider, system }: AppProps) {
             setStreamingContent((prev) => prev + token);
           }
         },
-        (name, input, result) => {
+        (name, input, result, status) => {
           setItems((prev) => [
             ...prev,
-            { kind: "tool", data: { name, input, result } },
+            { kind: "tool", data: { name, input, result, status } },
           ]);
         },
         onToolConfirm,
@@ -114,14 +115,21 @@ export function App({ model, provider, system }: AppProps) {
         }
       </Static>
       {isLoading && <StreamingMessage content={streamingContent} thought={streamingThought} />}
-      {pendingConfirm && (
+      {pendingConfirm &&
+        pendingConfirm.name === "file_manager" &&
+        pendingConfirm.input.operation === "write" ? (
+        <FileWriteConfirmBar
+          path={pendingConfirm.input.path as string}
+          content={(pendingConfirm.input.content as string) ?? ""}
+          onConfirm={handleConfirm}
+        />
+      ) : pendingConfirm ? (
         <ConfirmBar
           name={pendingConfirm.name}
           input={pendingConfirm.input}
           onConfirm={handleConfirm}
         />
-      )}
-      {!pendingConfirm && (
+      ) : (
         <InputBar
           value={inputValue}
           onChange={setInputValue}
