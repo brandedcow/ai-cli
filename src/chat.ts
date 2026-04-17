@@ -2,7 +2,7 @@ import React from "react";
 import Anthropic from "@anthropic-ai/sdk";
 import { render } from "ink";
 import { getClient } from "./client.js";
-import { DEFAULT_MODEL, DEFAULT_SYSTEM, MAX_TOKENS } from "./config.js";
+import { BASE_SYSTEM_PROMPT, buildSystemPrompt, MAX_TOKENS, DEFAULT_MODEL } from "./config.js";
 import { streamOllama, DEFAULT_OLLAMA_MODEL } from "./ollama.js";
 import { TOOLS, executeTool, toOllamaTools } from "./tools.js";
 import { App } from "./ui/App.js";
@@ -17,16 +17,17 @@ export async function streamResponse(
   onToken?: (token: string) => void,
   onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
 ): Promise<string> {
+  const finalSystem = buildSystemPrompt(system);
   if (provider === "ollama") {
     return streamOllamaWithTools(
       messages as { role: string; content: string }[],
       model,
-      system,
+      finalSystem,
       onToken,
       onToolCall
     );
   }
-  return streamAnthropicWithTools(messages, model, system, onToken, onToolCall);
+  return streamAnthropicWithTools(messages, model, finalSystem, onToken, onToolCall);
 }
 
 async function streamAnthropicWithTools(
@@ -171,7 +172,7 @@ export async function runChat(opts: {
   const provider = opts.provider ?? "ollama";
   const model =
     opts.model ?? (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : DEFAULT_MODEL);
-  const system = opts.system ?? DEFAULT_SYSTEM;
+  const system = opts.system ?? BASE_SYSTEM_PROMPT;
 
   const { waitUntilExit } = render(
     React.createElement(App, { model, provider, system })
@@ -186,7 +187,7 @@ export async function runAsk(
   const provider = opts.provider ?? "ollama";
   const model =
     opts.model ?? (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : DEFAULT_MODEL);
-  const system = opts.system ?? DEFAULT_SYSTEM;
+  const system = opts.system ?? BASE_SYSTEM_PROMPT;
 
   process.stdout.write("AI: ");
   await streamResponse(
