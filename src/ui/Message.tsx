@@ -4,6 +4,7 @@ import { Box, Text } from "ink";
 export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  thought?: string;
 };
 
 interface MessageProps {
@@ -17,6 +18,13 @@ export function Message({ message }: MessageProps) {
       <Text bold color={isUser ? "cyan" : "green"}>
         {isUser ? "You" : "AI"}
       </Text>
+      {message.thought && (
+        <Box borderStyle="round" borderColor="gray" paddingX={1} marginBottom={1}>
+          <Text dimColor italic>
+            {message.thought}
+          </Text>
+        </Box>
+      )}
       <Text>{message.content}</Text>
     </Box>
   );
@@ -24,19 +32,28 @@ export function Message({ message }: MessageProps) {
 
 interface StreamingMessageProps {
   content: string;
+  thought?: string;
 }
 
-export function StreamingMessage({ content }: StreamingMessageProps) {
+export function StreamingMessage({ content, thought }: StreamingMessageProps) {
   return (
     <Box flexDirection="column" marginBottom={1}>
       <Text bold color="green">AI</Text>
+      {thought && (
+        <Box borderStyle="round" borderColor="gray" paddingX={1} marginBottom={1}>
+          <Text dimColor italic>
+            {thought}
+            <Text color="cyan">▊</Text>
+          </Text>
+        </Box>
+      )}
       {content ? (
         <Text>
           {content}
-          <Text color="cyan">▊</Text>
+          {!thought && <Text color="cyan">▊</Text>}
         </Text>
       ) : (
-        <Text dimColor>...</Text>
+        !thought && <Text dimColor>...</Text>
       )}
     </Box>
   );

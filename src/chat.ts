@@ -14,10 +14,11 @@ export async function streamResponse(
   model: string,
   system: string,
   provider: string = "anthropic",
-  onToken?: (token: string) => void,
+  onToken?: (token: string, isThinking: boolean) => void,
   onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
-): Promise<string> {
+): Promise<{ text: string; thought: string }> {
   const finalSystem = buildSystemPrompt(system);
+
   if (provider === "ollama") {
     return streamOllamaWithTools(
       messages as { role: string; content: string }[],
@@ -34,16 +35,18 @@ async function streamAnthropicWithTools(
   messages: Message[],
   model: string,
   system: string,
-  onToken?: (token: string) => void,
+  onToken?: (token: string, isThinking: boolean) => void,
   onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
-): Promise<string> {
+): Promise<{ text: string; thought: string }> {
   const client = getClient();
   let currentMessages = [...messages];
   let finalText = "";
+  let finalThought = "";
 
   for (;;) {
     type Block =
       | { type: "text"; text: string }
+      | { type: "thinking"; thinking: string; signature?: string }
       | { type: "tool_use"; id: string; name: string; inputJson: string };
 
     const blocks: Block[] = [];
@@ -62,6 +65,8 @@ async function streamAnthropicWithTools(
         const cb = event.content_block;
         if (cb.type === "text") {
           blocks[event.index] = { type: "text", text: "" };
+        } else if (cb.type === "thinking") {
+          blocks[event.index] = { type: "thinking", thinking: "", signature: cb.signature };
         } else if (cb.type === "tool_use") {
           blocks[event.index] = { type: "tool_use", id: cb.id, name: cb.name, inputJson: "" };
         }
@@ -71,8 +76,13 @@ async function streamAnthropicWithTools(
         if (event.delta.type === "text_delta" && block.type === "text") {
           block.text += event.delta.text;
           finalText += event.delta.text;
-          if (onToken) onToken(event.delta.text);
+          if (onToken) onToken(event.delta.text, false);
           else process.stdout.write(event.delta.text);
+        } else if (event.delta.type === "thinking_delta" && block.type === "thinking") {
+          block.thinking += event.delta.thinking;
+          finalThought += event.delta.thinking;
+          if (onToken) onToken(event.delta.thinking, true);
+          else process.stdout.write(event.delta.thinking);
         } else if (event.delta.type === "input_json_delta" && block.type === "tool_use") {
           block.inputJson += event.delta.partial_json;
         }
@@ -91,6 +101,7 @@ async function streamAnthropicWithTools(
       .filter((b): b is Block => b != null)
       .map((b) => {
         if (b.type === "text") return { type: "text" as const, text: b.text };
+        if (b.type === "thinking") return { type: "thinking" as const, thinking: b.thinking, signature: b.signature };
         return {
           type: "tool_use" as const,
           id: b.id,
@@ -115,21 +126,22 @@ async function streamAnthropicWithTools(
     currentMessages = [...currentMessages, { role: "user", content: toolResults }];
   }
 
-  return finalText;
+  return { text: finalText, thought: finalThought };
 }
 
 async function streamOllamaWithTools(
   messages: { role: string; content: string }[],
   model: string,
   system: string,
-  onToken?: (token: string) => void,
+  onToken?: (token: string, isThinking: boolean) => void,
   onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
-): Promise<string> {
+): Promise<{ text: string; thought: string }> {
   let currentMessages = [...messages] as any[];
   let finalText = "";
+  let finalThought = "";
 
   for (;;) {
-    const { text, toolCalls } = await streamOllama(
+    const { text, thinking, toolCalls } = await streamOllama(
       currentMessages,
       model,
       system,
@@ -138,6 +150,7 @@ async function streamOllamaWithTools(
     );
 
     finalText += text;
+    finalThought += thinking;
 
     if (toolCalls.length === 0) break;
 
@@ -161,7 +174,7 @@ async function streamOllamaWithTools(
     }
   }
 
-  return finalText;
+  return { text: finalText, thought: finalThought };
 }
 
 export async function runChat(opts: {

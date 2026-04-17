@@ -20,6 +20,7 @@ export function App({ model, provider, system }: AppProps) {
   const { exit } = useApp();
   const [items, setItems] = useState<ConversationItem[]>([]);
   const [streamingContent, setStreamingContent] = useState("");
+  const [streamingThought, setStreamingThought] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [inputValue, setInputValue] = useState("");
   // Keep a ref in sync so the async callback always sees current messages
@@ -37,6 +38,7 @@ export function App({ model, provider, system }: AppProps) {
       setInputValue("");
       setIsLoading(true);
       setStreamingContent("");
+      setStreamingThought("");
 
       const userMsg: ChatMessage = { role: "user", content: trimmed };
       const newMessages = [...messagesRef.current, userMsg];
@@ -48,12 +50,18 @@ export function App({ model, provider, system }: AppProps) {
         content: m.content,
       }));
 
-      const reply = await streamResponse(
+      const { text: reply, thought } = await streamResponse(
         apiMessages,
         model,
         system,
         provider,
-        (token) => setStreamingContent((prev) => prev + token),
+        (token, isThinking) => {
+          if (isThinking) {
+            setStreamingThought((prev) => prev + token);
+          } else {
+            setStreamingContent((prev) => prev + token);
+          }
+        },
         (name, input, result) => {
           setItems((prev) => [
             ...prev,
@@ -62,10 +70,11 @@ export function App({ model, provider, system }: AppProps) {
         },
       );
 
-      const assistantMsg: ChatMessage = { role: "assistant", content: reply };
+      const assistantMsg: ChatMessage = { role: "assistant", content: reply, thought };
       messagesRef.current = [...newMessages, assistantMsg];
       setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
       setStreamingContent("");
+      setStreamingThought("");
       setIsLoading(false);
     },
     [model, system, provider, exit],
@@ -82,7 +91,7 @@ export function App({ model, provider, system }: AppProps) {
           )
         }
       </Static>
-      {isLoading && <StreamingMessage content={streamingContent} />}
+      {isLoading && <StreamingMessage content={streamingContent} thought={streamingThought} />}
       <InputBar
         value={inputValue}
         onChange={setInputValue}

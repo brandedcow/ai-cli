@@ -21,8 +21,8 @@ export async function streamOllama(
   model: string,
   system: string,
   tools?: OllamaTool[],
-  onToken?: (token: string) => void
-): Promise<{ text: string; toolCalls: OllamaToolCall[] }> {
+  onToken?: (token: string, isThinking: boolean) => void
+): Promise<{ text: string; thinking: string; toolCalls: OllamaToolCall[] }> {
   const allMessages: OllamaMessage[] = [
     { role: "system", content: system },
     ...messages,
@@ -46,6 +46,7 @@ export async function streamOllama(
 
   const decoder = new TextDecoder();
   let fullText = "";
+  let fullThinking = "";
   let buffer = "";
   let toolCalls: OllamaToolCall[] = [];
 
@@ -63,14 +64,14 @@ export async function streamOllama(
       const thinking: string = data.message?.thinking ?? "";
 
       if (content) {
-        if (onToken) onToken(content);
+        if (onToken) onToken(content, false);
         else process.stdout.write(content);
         fullText += content;
       }
       if (thinking) {
-        if (onToken) onToken(thinking);
+        if (onToken) onToken(thinking, true);
         else process.stdout.write(thinking);
-        fullText += thinking;
+        fullThinking += thinking;
       }
 
       // Capture tool calls whenever they appear
@@ -81,5 +82,5 @@ export async function streamOllama(
   }
 
   if (!onToken && toolCalls.length === 0) process.stdout.write("\n");
-  return { text: fullText, toolCalls };
+  return { text: fullText, thinking: fullThinking, toolCalls };
 }

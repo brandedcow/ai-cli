@@ -501,3 +501,8 @@ export function toOllamaTools(tools: Tool[]): OllamaTool[] {
     },
   }));
 }
+
+export function getToolsSummary(): string {
+  const summary = TOOLS.map((t) => `- **${t.name}**: ${t.description}`).join("\n");
+  return `\n\n# AVAILABLE TOOLS\nYou have access to the following local tools. Use them proactively to fulfill the user's request. Choose the most efficient tool for each task.\n\n${summary}`;
+}
