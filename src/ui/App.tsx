@@ -3,6 +3,7 @@ import { Box, Static, useApp } from "ink";
 import { InfoBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
 import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
+import { ConfirmBar } from "./ConfirmBar.js";
 import { InputBar } from "./InputBar.js";
 import { streamResponse } from "../chat.js";
 
@@ -23,8 +24,28 @@ export function App({ model, provider, system }: AppProps) {
   const [streamingThought, setStreamingThought] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [inputValue, setInputValue] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    name: string;
+    input: Record<string, unknown>;
+  } | null>(null);
+  const confirmResolveRef = useRef<((v: boolean) => void) | null>(null);
   // Keep a ref in sync so the async callback always sees current messages
   const messagesRef = useRef<ChatMessage[]>([]);
+
+  const onToolConfirm = useCallback(
+    (name: string, input: Record<string, unknown>): Promise<boolean> =>
+      new Promise((resolve) => {
+        confirmResolveRef.current = resolve;
+        setPendingConfirm({ name, input });
+      }),
+    []
+  );
+
+  const handleConfirm = useCallback((approved: boolean) => {
+    setPendingConfirm(null);
+    confirmResolveRef.current?.(approved);
+    confirmResolveRef.current = null;
+  }, []);
 
   const handleSubmit = useCallback(
     async (value: string) => {
@@ -68,6 +89,7 @@ export function App({ model, provider, system }: AppProps) {
             { kind: "tool", data: { name, input, result } },
           ]);
         },
+        onToolConfirm,
       );
 
       const assistantMsg: ChatMessage = { role: "assistant", content: reply, thought };
@@ -77,7 +99,7 @@ export function App({ model, provider, system }: AppProps) {
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, exit],
+    [model, system, provider, exit, onToolConfirm],
   );
 
   return (
@@ -92,12 +114,21 @@ export function App({ model, provider, system }: AppProps) {
         }
       </Static>
       {isLoading && <StreamingMessage content={streamingContent} thought={streamingThought} />}
-      <InputBar
-        value={inputValue}
-        onChange={setInputValue}
-        onSubmit={handleSubmit}
-        isLoading={isLoading}
-      />
+      {pendingConfirm && (
+        <ConfirmBar
+          name={pendingConfirm.name}
+          input={pendingConfirm.input}
+          onConfirm={handleConfirm}
+        />
+      )}
+      {!pendingConfirm && (
+        <InputBar
+          value={inputValue}
+          onChange={setInputValue}
+          onSubmit={handleSubmit}
+          isLoading={isLoading}
+        />
+      )}
       <InfoBar model={model} provider={provider} />
     </Box>
   );

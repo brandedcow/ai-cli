@@ -15,7 +15,8 @@ export async function streamResponse(
   system: string,
   provider: string = "anthropic",
   onToken?: (token: string, isThinking: boolean) => void,
-  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
+  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void,
+  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
   const finalSystem = buildSystemPrompt(system);
 
@@ -25,10 +26,11 @@ export async function streamResponse(
       model,
       finalSystem,
       onToken,
-      onToolCall
+      onToolCall,
+      onToolConfirm
     );
   }
-  return streamAnthropicWithTools(messages, model, finalSystem, onToken, onToolCall);
+  return streamAnthropicWithTools(messages, model, finalSystem, onToken, onToolCall, onToolConfirm);
 }
 
 async function streamAnthropicWithTools(
@@ -36,7 +38,8 @@ async function streamAnthropicWithTools(
   model: string,
   system: string,
   onToken?: (token: string, isThinking: boolean) => void,
-  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
+  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void,
+  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
   const client = getClient();
   let currentMessages = [...messages];
@@ -117,7 +120,8 @@ async function streamAnthropicWithTools(
     for (const block of blocks) {
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
-        const result = executeTool(block.name, input);
+        const approved = onToolConfirm ? await onToolConfirm(block.name, input) : true;
+        const result = approved ? executeTool(block.name, input) : "[tool execution denied by user]";
         onToolCall?.(block.name, input, result);
         toolResults.push({ type: "tool_result", tool_use_id: block.id, content: result });
       }
@@ -134,7 +138,8 @@ async function streamOllamaWithTools(
   model: string,
   system: string,
   onToken?: (token: string, isThinking: boolean) => void,
-  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
+  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void,
+  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
 ): Promise<{ text: string; thought: string }> {
   let currentMessages = [...messages] as any[];
   let finalText = "";
@@ -164,7 +169,8 @@ async function streamOllamaWithTools(
     // Execute each tool and add results to history with ID
     for (const tc of toolCalls) {
       const { name, arguments: args } = tc.function;
-      const result = executeTool(name, args);
+      const approved = onToolConfirm ? await onToolConfirm(name, args) : true;
+      const result = approved ? executeTool(name, args) : "[tool execution denied by user]";
       onToolCall?.(name, args, result);
       currentMessages.push({
         role: "tool",
