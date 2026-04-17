@@ -1,0 +1,27 @@
+{
+  "name": "ai-cli",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "ai": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.54.0",
+    "commander": "^12.0.0",
+    "dotenv": "^17.4.2",
+    "ink": "^7.0.0",
+    "ink-text-input": "^6.0.0",
+    "react": "^19.2.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.14",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}

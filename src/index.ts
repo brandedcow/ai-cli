@@ -1,0 +1,38 @@
+#!/usr/bin/env tsx
+import "dotenv/config";
+import { Command } from "commander";
+import { runChat, runAsk } from "./chat.js";
+
+const program = new Command();
+
+program
+  .name("ai")
+  .description("AI assistant CLI powered by Claude")
+  .version("1.0.0");
+
+program
+  .command("chat")
+  .description("Start an interactive chat session")
+  .option("-m, --model <model>", "Model to use")
+  .option("-s, --system <prompt>", "System prompt")
+  .option("-p, --provider <provider>", "Provider: anthropic (default) or ollama")
+  .action(async (opts) => {
+    await runChat(opts);
+  });
+
+program
+  .command("ask <prompt>")
+  .description("Ask a one-shot question and exit")
+  .option("-m, --model <model>", "Model to use")
+  .option("-s, --system <prompt>", "System prompt")
+  .option("-p, --provider <provider>", "Provider: anthropic (default) or ollama")
+  .action(async (prompt: string, opts) => {
+    await runAsk(prompt, opts);
+  });
+
+// Default to chat if no command given
+if (process.argv.length === 2) {
+  process.argv.push("chat");
+}
+
+program.parse();

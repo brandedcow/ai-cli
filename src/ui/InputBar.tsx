@@ -1,0 +1,28 @@
+import React from "react";
+import { Box, Text } from "ink";
+import TextInput from "ink-text-input";
+
+interface InputBarProps {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (value: string) => void;
+  isLoading: boolean;
+}
+
+export function InputBar({ value, onChange, onSubmit, isLoading }: InputBarProps) {
+  return (
+    <Box borderStyle="single" borderColor="gray" paddingX={1}>
+      <Text color="cyan" bold>{"› "}</Text>
+      {isLoading ? (
+        <Text dimColor>waiting...</Text>
+      ) : (
+        <TextInput
+          value={value}
+          onChange={onChange}
+          onSubmit={onSubmit}
+          placeholder="Type a message or 'exit' to quit"
+        />
+      )}
+    </Box>
+  );
+}
