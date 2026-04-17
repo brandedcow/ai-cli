@@ -2,8 +2,13 @@ import React, { useState, useCallback, useRef } from "react";
 import { Box, Static, useApp } from "ink";
 import { InfoBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
+import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { InputBar } from "./InputBar.js";
 import { streamResponse } from "../chat.js";
+
+type ConversationItem =
+  | { kind: "message"; data: ChatMessage }
+  | { kind: "tool"; data: ToolCallRecord };
 
 interface AppProps {
   model: string;
@@ -13,7 +18,7 @@ interface AppProps {
 
 export function App({ model, provider, system }: AppProps) {
   const { exit } = useApp();
-  const [completedMessages, setCompletedMessages] = useState<ChatMessage[]>([]);
+  const [items, setItems] = useState<ConversationItem[]>([]);
   const [streamingContent, setStreamingContent] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [inputValue, setInputValue] = useState("");
@@ -36,7 +41,7 @@ export function App({ model, provider, system }: AppProps) {
       const userMsg: ChatMessage = { role: "user", content: trimmed };
       const newMessages = [...messagesRef.current, userMsg];
       messagesRef.current = newMessages;
-      setCompletedMessages(newMessages);
+      setItems((prev) => [...prev, { kind: "message", data: userMsg }]);
 
       const apiMessages = newMessages.map((m) => ({
         role: m.role,
@@ -49,12 +54,17 @@ export function App({ model, provider, system }: AppProps) {
         system,
         provider,
         (token) => setStreamingContent((prev) => prev + token),
+        (name, input, result) => {
+          setItems((prev) => [
+            ...prev,
+            { kind: "tool", data: { name, input, result } },
+          ]);
+        },
       );
 
       const assistantMsg: ChatMessage = { role: "assistant", content: reply };
-      const withReply = [...newMessages, assistantMsg];
-      messagesRef.current = withReply;
-      setCompletedMessages(withReply);
+      messagesRef.current = [...newMessages, assistantMsg];
+      setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
       setStreamingContent("");
       setIsLoading(false);
     },
@@ -63,8 +73,14 @@ export function App({ model, provider, system }: AppProps) {
 
   return (
     <Box flexDirection="column">
-      <Static items={completedMessages}>
-        {(msg, i) => <Message key={i} message={msg} />}
+      <Static items={items}>
+        {(item, i) =>
+          item.kind === "message" ? (
+            <Message key={i} message={item.data} />
+          ) : (
+            <ToolCall key={i} record={item.data} />
+          )
+        }
       </Static>
       {isLoading && <StreamingMessage content={streamingContent} />}
       <InputBar

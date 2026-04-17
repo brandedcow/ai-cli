@@ -4,6 +4,7 @@ import { render } from "ink";
 import { getClient } from "./client.js";
 import { DEFAULT_MODEL, DEFAULT_SYSTEM, MAX_TOKENS } from "./config.js";
 import { streamOllama, DEFAULT_OLLAMA_MODEL } from "./ollama.js";
+import { TOOLS, executeTool, toOllamaTools } from "./tools.js";
 import { App } from "./ui/App.js";
 
 type Message = Anthropic.MessageParam;
@@ -13,50 +14,153 @@ export async function streamResponse(
   model: string,
   system: string,
   provider: string = "anthropic",
-  onToken?: (token: string) => void
+  onToken?: (token: string) => void,
+  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
 ): Promise<string> {
   if (provider === "ollama") {
-    return streamOllama(
+    return streamOllamaWithTools(
       messages as { role: string; content: string }[],
       model,
       system,
-      onToken
+      onToken,
+      onToolCall
     );
   }
+  return streamAnthropicWithTools(messages, model, system, onToken, onToolCall);
+}
 
+async function streamAnthropicWithTools(
+  messages: Message[],
+  model: string,
+  system: string,
+  onToken?: (token: string) => void,
+  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
+): Promise<string> {
   const client = getClient();
-  let fullText = "";
+  let currentMessages = [...messages];
+  let finalText = "";
 
-  const stream = await client.messages.stream({
-    model,
-    max_tokens: MAX_TOKENS,
-    system: [
-      {
-        type: "text",
-        text: system,
-        cache_control: { type: "ephemeral" },
-      },
-    ],
-    messages,
-  });
+  for (;;) {
+    type Block =
+      | { type: "text"; text: string }
+      | { type: "tool_use"; id: string; name: string; inputJson: string };
 
-  for await (const event of stream) {
-    if (
-      event.type === "content_block_delta" &&
-      event.delta.type === "text_delta"
-    ) {
-      const token = event.delta.text;
-      if (onToken) {
-        onToken(token);
-      } else {
-        process.stdout.write(token);
+    const blocks: Block[] = [];
+    let stopReason = "";
+
+    const stream = client.messages.stream({
+      model,
+      max_tokens: MAX_TOKENS,
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      tools: TOOLS,
+      messages: currentMessages,
+    });
+
+    for await (const event of stream) {
+      if (event.type === "content_block_start") {
+        const cb = event.content_block;
+        if (cb.type === "text") {
+          blocks[event.index] = { type: "text", text: "" };
+        } else if (cb.type === "tool_use") {
+          blocks[event.index] = { type: "tool_use", id: cb.id, name: cb.name, inputJson: "" };
+        }
+      } else if (event.type === "content_block_delta") {
+        const block = blocks[event.index];
+        if (!block) continue;
+        if (event.delta.type === "text_delta" && block.type === "text") {
+          block.text += event.delta.text;
+          finalText += event.delta.text;
+          if (onToken) onToken(event.delta.text);
+          else process.stdout.write(event.delta.text);
+        } else if (event.delta.type === "input_json_delta" && block.type === "tool_use") {
+          block.inputJson += event.delta.partial_json;
+        }
+      } else if (event.type === "message_delta") {
+        stopReason = event.delta.stop_reason ?? "";
       }
-      fullText += token;
+    }
+
+    if (stopReason !== "tool_use") {
+      if (!onToken) process.stdout.write("\n");
+      break;
+    }
+
+    // Build assistant message preserving all content blocks
+    const assistantContent = blocks
+      .filter((b): b is Block => b != null)
+      .map((b) => {
+        if (b.type === "text") return { type: "text" as const, text: b.text };
+        return {
+          type: "tool_use" as const,
+          id: b.id,
+          name: b.name,
+          input: JSON.parse(b.inputJson || "{}") as Record<string, unknown>,
+        };
+      });
+
+    currentMessages = [...currentMessages, { role: "assistant", content: assistantContent }];
+
+    // Execute each tool, notify caller, collect results
+    const toolResults: Array<{ type: "tool_result"; tool_use_id: string; content: string }> = [];
+    for (const block of blocks) {
+      if (block?.type === "tool_use") {
+        const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
+        const result = executeTool(block.name, input);
+        onToolCall?.(block.name, input, result);
+        toolResults.push({ type: "tool_result", tool_use_id: block.id, content: result });
+      }
+    }
+
+    currentMessages = [...currentMessages, { role: "user", content: toolResults }];
+  }
+
+  return finalText;
+}
+
+async function streamOllamaWithTools(
+  messages: { role: string; content: string }[],
+  model: string,
+  system: string,
+  onToken?: (token: string) => void,
+  onToolCall?: (name: string, input: Record<string, unknown>, result: string) => void
+): Promise<string> {
+  let currentMessages = [...messages] as any[];
+  let finalText = "";
+
+  for (;;) {
+    const { text, toolCalls } = await streamOllama(
+      currentMessages,
+      model,
+      system,
+      toOllamaTools(TOOLS),
+      onToken
+    );
+
+    finalText += text;
+
+    if (toolCalls.length === 0) break;
+
+    // Add assistant's tool call to history
+    currentMessages.push({
+      role: "assistant",
+      content: text,
+      tool_calls: toolCalls,
+    });
+
+    // Execute each tool and add results to history with ID
+    for (const tc of toolCalls) {
+      const { name, arguments: args } = tc.function;
+      const result = executeTool(name, args);
+      onToolCall?.(name, args, result);
+      currentMessages.push({
+        role: "tool",
+        tool_call_id: tc.id,
+        content: result,
+      });
     }
   }
 
-  if (!onToken) process.stdout.write("\n");
-  return fullText;
+  return finalText;
 }
 
 export async function runChat(opts: {
@@ -89,6 +193,10 @@ export async function runAsk(
     [{ role: "user", content: prompt }],
     model,
     system,
-    provider
+    provider,
+    undefined,
+    (name, _input, result) => {
+      process.stdout.write(`\n[tool: ${name}] ${result}\n\nAI: `);
+    }
   );
 }

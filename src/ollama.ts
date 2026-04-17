@@ -1,23 +1,40 @@
+import type { OllamaTool } from "./tools.js";
+
 const OLLAMA_HOST = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 export const DEFAULT_OLLAMA_MODEL = "gemma4:26b";
 
-type OllamaMessage = { role: string; content: string };
+type OllamaMessage = {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  tool_calls?: OllamaToolCall[];
+  tool_call_id?: string;
+};
+
+export type OllamaToolCall = {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: Record<string, unknown> };
+};
 
 export async function streamOllama(
   messages: OllamaMessage[],
   model: string,
   system: string,
+  tools?: OllamaTool[],
   onToken?: (token: string) => void
-): Promise<string> {
+): Promise<{ text: string; toolCalls: OllamaToolCall[] }> {
   const allMessages: OllamaMessage[] = [
     { role: "system", content: system },
     ...messages,
   ];
 
+  const body: Record<string, unknown> = { model, messages: allMessages, stream: true };
+  if (tools && tools.length > 0) body.tools = tools;
+
   const res = await fetch(`${OLLAMA_HOST}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages: allMessages, stream: true }),
+    body: JSON.stringify(body),
   });
 
   if (!res.ok) {
@@ -30,6 +47,7 @@ export async function streamOllama(
   const decoder = new TextDecoder();
   let fullText = "";
   let buffer = "";
+  let toolCalls: OllamaToolCall[] = [];
 
   for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
     buffer += decoder.decode(chunk, { stream: true });
@@ -39,16 +57,29 @@ export async function streamOllama(
     for (const line of lines) {
       if (!line.trim()) continue;
       const data = JSON.parse(line);
-      const token: string = data.message?.content ?? "";
-      if (onToken) {
-        onToken(token);
-      } else {
-        process.stdout.write(token);
+      
+      // Handle thinking or regular content independently to avoid missing output
+      const content: string = data.message?.content ?? "";
+      const thinking: string = data.message?.thinking ?? "";
+
+      if (content) {
+        if (onToken) onToken(content);
+        else process.stdout.write(content);
+        fullText += content;
       }
-      fullText += token;
+      if (thinking) {
+        if (onToken) onToken(thinking);
+        else process.stdout.write(thinking);
+        fullText += thinking;
+      }
+
+      // Capture tool calls whenever they appear
+      if (data.message?.tool_calls) {
+        toolCalls.push(...(data.message.tool_calls as OllamaToolCall[]));
+      }
     }
   }
 
-  if (!onToken) process.stdout.write("\n");
-  return fullText;
+  if (!onToken && toolCalls.length === 0) process.stdout.write("\n");
+  return { text: fullText, toolCalls };
 }
