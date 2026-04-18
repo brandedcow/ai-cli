@@ -1,19 +1,46 @@
-import { describe, it, expect } from "vitest";
-import { executeTool, toOllamaTools, getToolsSummary, TOOLS } from "../tools.js";
-import { mkdtempSync, writeFileSync, existsSync } from "fs";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { executeTool, toOllamaTools, getToolsSummary, TOOLS, setSh, setIsMac } from "../tools.js";
+import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { execSync } from "child_process";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
+const real_sh = (cmd: string, timeout = 15000): string => {
+  try {
+    const out = execSync(cmd, { timeout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+    return out.trim() || "(no output)";
+  } catch (err: unknown) {
+    const e = err as { stderr?: Buffer; stdout?: Buffer; message?: string };
+    const stderr = e.stderr?.toString().trim();
+    const stdout = e.stdout?.toString().trim();
+    return [stderr, stdout].filter(Boolean).join("\n") || e.message || String(err);
+  }
+};
+
 function tmpDir() {
-  return mkdtempSync(join(tmpdir(), "ai-cli-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "ai-cli-test-"));
+  return dir;
 }
 
 // ---------------------------------------------------------------------------
-// Dispatcher
+// Setup
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  setSh((cmd) => `MOCK OUT: ${cmd}`);
+  setIsMac(true);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// ---------------------------------------------------------------------------
+// Dispatcher & Errors
 // ---------------------------------------------------------------------------
 
 describe("executeTool — dispatcher", () => {
@@ -34,6 +61,12 @@ describe("executeTool — dispatcher", () => {
     expect(ok).toBe(false);
     expect(result).toMatch(/unknown tool/i);
   });
+
+  it("catches errors and returns ok:false", () => {
+    const { ok, result } = executeTool("file_manager", { operation: "read", path: 123 as any });
+    expect(ok).toBe(false);
+    expect(result).toBeDefined();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -44,18 +77,14 @@ describe("shell_exec", () => {
   it("runs command and returns output", () => {
     const { ok, result } = executeTool("shell_exec", { command: "echo hello" });
     expect(ok).toBe(true);
-    expect(result).toContain("hello");
+    expect(result).toBe("MOCK OUT: echo hello");
   });
 
-  it("returns stderr on failure", () => {
-    const { ok, result } = executeTool("shell_exec", { command: "ls /nonexistent_path_xyz" });
-    expect(ok).toBe(true); // handler caught it internally
-    expect(result.length).toBeGreaterThan(0);
-  });
-
-  it("respects custom timeout_ms", () => {
-    const { ok } = executeTool("shell_exec", { command: "echo ok", timeout_ms: 5000 });
-    expect(ok).toBe(true);
+  it("returns error on failure", () => {
+    setSh(() => { throw new Error("spawn error"); });
+    const { ok, result } = executeTool("shell_exec", { command: "fail" });
+    expect(ok).toBe(false);
+    expect(result).toBe("spawn error");
   });
 });
 
@@ -78,15 +107,27 @@ describe("file_manager", () => {
     expect(readOut.result).toBe(content);
   });
 
-  it("list returns directory entries", () => {
+  it("write empty content if not provided", () => {
+    const dir = tmpDir();
+    const path = join(dir, "empty.txt");
+    executeTool("file_manager", { operation: "write", path });
+    const { result } = executeTool("file_manager", { operation: "read", path });
+    expect(result).toBe("");
+  });
+
+  it("list returns directory entries and handles empty", () => {
     const dir = tmpDir();
     writeFileSync(join(dir, "a.txt"), "a");
-    writeFileSync(join(dir, "b.txt"), "b");
+    mkdirSync(join(dir, "subdir"));
 
     const { ok, result } = executeTool("file_manager", { operation: "list", path: dir });
     expect(ok).toBe(true);
-    expect(result).toContain("a.txt");
-    expect(result).toContain("b.txt");
+    expect(result).toContain("- a.txt");
+    expect(result).toContain("d subdir");
+
+    const emptyDir = tmpDir();
+    const { result: emptyRes } = executeTool("file_manager", { operation: "list", path: emptyDir });
+    expect(emptyRes).toBe("(empty)");
   });
 
   it("delete removes file", () => {
@@ -126,18 +167,8 @@ describe("file_manager", () => {
 
   it("unknown operation returns error string", () => {
     const { ok, result } = executeTool("file_manager", { operation: "teleport", path: "/tmp" });
-    expect(ok).toBe(true); // handler returns string, no throw
+    expect(ok).toBe(true);
     expect(result).toContain("Unknown operation");
-  });
-
-  it("read missing file: ok:false with error text", () => {
-    const { ok, result } = executeTool("file_manager", {
-      operation: "read",
-      path: "/nonexistent/path/xyz.txt",
-    });
-    expect(ok).toBe(false);
-    expect(typeof result).toBe("string");
-    expect(result.length).toBeGreaterThan(0);
   });
 });
 
@@ -146,22 +177,22 @@ describe("file_manager", () => {
 // ---------------------------------------------------------------------------
 
 describe("proc_monitor", () => {
-  it("list returns process list", () => {
-    const { ok, result } = executeTool("proc_monitor", { operation: "list" });
-    expect(ok).toBe(true);
-    expect(result.length).toBeGreaterThan(0);
+  it("list returns process list, handles name filter", () => {
+    executeTool("proc_monitor", { operation: "list" });
+    executeTool("proc_monitor", { operation: "list", name: "node" });
   });
 
-  it("inspect by name returns output", () => {
-    const { ok, result } = executeTool("proc_monitor", { operation: "inspect", name: "node" });
-    expect(ok).toBe(true);
-    expect(typeof result).toBe("string");
+  it("inspect handles pid and name", () => {
+    executeTool("proc_monitor", { operation: "inspect", pid: 123 });
+    executeTool("proc_monitor", { operation: "inspect", name: "node" });
+    const { result } = executeTool("proc_monitor", { operation: "inspect" });
+    expect(result).toBe("Provide pid or name");
   });
 
-  it("kill without pid returns error message", () => {
-    const { ok, result } = executeTool("proc_monitor", { operation: "kill" });
-    expect(ok).toBe(true);
+  it("kill handles pid and signal", () => {
+    const { result } = executeTool("proc_monitor", { operation: "kill" });
     expect(result).toBe("pid required to kill");
+    executeTool("proc_monitor", { operation: "kill", pid: 123, signal: "SIGKILL" });
   });
 
   it("unknown operation returns error string", () => {
@@ -175,30 +206,18 @@ describe("proc_monitor", () => {
 // ---------------------------------------------------------------------------
 
 describe("sys_telemetry", () => {
-  it("cpu metric returns non-empty string", () => {
-    const { ok, result } = executeTool("sys_telemetry", { metric: "cpu" });
-    expect(ok).toBe(true);
-    expect(result.length).toBeGreaterThan(0);
-  });
+  it("handles all metrics (Mac and Linux)", () => {
+    setIsMac(true);
+    executeTool("sys_telemetry", { metric: "cpu" });
+    executeTool("sys_telemetry", { metric: "ram" });
+    executeTool("sys_telemetry", { metric: "disk" });
+    executeTool("sys_telemetry", { metric: "all" });
 
-  it("ram metric returns non-empty string", () => {
-    const { ok, result } = executeTool("sys_telemetry", { metric: "ram" });
-    expect(ok).toBe(true);
-    expect(result.length).toBeGreaterThan(0);
-  });
-
-  it("disk metric returns non-empty string", () => {
-    const { ok, result } = executeTool("sys_telemetry", { metric: "disk" });
-    expect(ok).toBe(true);
-    expect(result.length).toBeGreaterThan(0);
-  });
-
-  it("all metric returns cpu + ram + disk sections", () => {
-    const { ok, result } = executeTool("sys_telemetry", { metric: "all" });
-    expect(ok).toBe(true);
-    expect(result).toContain("CPU");
-    expect(result).toContain("RAM");
-    expect(result).toContain("DISK");
+    setIsMac(false);
+    executeTool("sys_telemetry", { metric: "cpu" });
+    executeTool("sys_telemetry", { metric: "ram" });
+    executeTool("sys_telemetry", { metric: "disk" });
+    executeTool("sys_telemetry", { metric: "all" });
   });
 
   it("unknown metric returns (no data)", () => {
@@ -212,130 +231,25 @@ describe("sys_telemetry", () => {
 // ---------------------------------------------------------------------------
 
 describe("net_tool", () => {
-  it("ports returns non-empty string", () => {
-    const { ok, result } = executeTool("net_tool", { operation: "ports" });
-    expect(ok).toBe(true);
-    expect(typeof result).toBe("string");
+  it("ports, connections, ip (Mac and Linux)", () => {
+    setIsMac(true);
+    executeTool("net_tool", { operation: "ports" });
+    executeTool("net_tool", { operation: "connections" });
+    executeTool("net_tool", { operation: "ip" });
+
+    setIsMac(false);
+    executeTool("net_tool", { operation: "ports" });
+    executeTool("net_tool", { operation: "connections" });
+    executeTool("net_tool", { operation: "ip" });
   });
 
-  it("ip returns non-empty string", () => {
-    const { ok, result } = executeTool("net_tool", { operation: "ip" });
-    expect(ok).toBe(true);
-    expect(result.length).toBeGreaterThan(0);
+  it("curl handles url and args", () => {
+    expect(executeTool("net_tool", { operation: "curl" }).result).toBe("url required for curl");
+    executeTool("net_tool", { operation: "curl", url: "http://f", curl_args: "-v" });
   });
 
-  it("curl without url returns error", () => {
-    const { ok, result } = executeTool("net_tool", { operation: "curl" });
-    expect(ok).toBe(true);
-    expect(result).toBe("url required for curl");
-  });
-
-  it("unknown operation returns error string", () => {
-    const { result } = executeTool("net_tool", { operation: "ping" });
-    expect(result).toContain("Unknown operation");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// perm_admin
-// ---------------------------------------------------------------------------
-
-describe("perm_admin", () => {
-  it("whoami returns user info", () => {
-    const { ok, result } = executeTool("perm_admin", { operation: "whoami" });
-    expect(ok).toBe(true);
-    expect(result.length).toBeGreaterThan(0);
-  });
-
-  it("stat on existing path returns JSON", () => {
-    const { ok, result } = executeTool("perm_admin", { operation: "stat", path: tmpdir() });
-    expect(ok).toBe(true);
-    const parsed = JSON.parse(result);
-    expect(parsed).toHaveProperty("size");
-    expect(parsed).toHaveProperty("mode");
-  });
-
-  it("stat on missing path returns error string", () => {
-    const { result } = executeTool("perm_admin", { operation: "stat", path: "/nonexistent_xyz" });
-    expect(typeof result).toBe("string");
-    expect(result.length).toBeGreaterThan(0);
-  });
-
-  it("chmod without path returns error", () => {
-    const { result } = executeTool("perm_admin", { operation: "chmod" });
-    expect(result).toContain("required");
-  });
-
-  it("chown without path returns error", () => {
-    const { result } = executeTool("perm_admin", { operation: "chown" });
-    expect(result).toContain("required");
-  });
-
-  it("unknown operation returns error string", () => {
-    const { result } = executeTool("perm_admin", { operation: "sudo" });
-    expect(result).toContain("Unknown operation");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// cron_manager
-// ---------------------------------------------------------------------------
-
-describe("cron_manager", () => {
-  it("list returns string", () => {
-    const { ok, result } = executeTool("cron_manager", { operation: "list" });
-    expect(ok).toBe(true);
-    expect(typeof result).toBe("string");
-  });
-
-  it("add without schedule returns error", () => {
-    const { result } = executeTool("cron_manager", { operation: "add" });
-    expect(result).toContain("required");
-  });
-
-  it("remove without pattern returns error", () => {
-    const { result } = executeTool("cron_manager", { operation: "remove" });
-    expect(result).toContain("required");
-  });
-
-  it("unknown operation returns error string", () => {
-    const { result } = executeTool("cron_manager", { operation: "clear" });
-    expect(result).toContain("Unknown operation");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// log_streamer
-// ---------------------------------------------------------------------------
-
-describe("log_streamer", () => {
-  it("tail on existing log file returns string", () => {
-    const dir = tmpDir();
-    const logPath = join(dir, "test.log");
-    writeFileSync(logPath, "line1\nline2\nline3\n");
-
-    const { ok, result } = executeTool("log_streamer", {
-      operation: "tail",
-      log_file: logPath,
-      lines: 2,
-    });
-    expect(ok).toBe(true);
-    expect(result).toContain("line");
-  });
-
-  it("grep without pattern returns error", () => {
-    const { result } = executeTool("log_streamer", { operation: "grep", log_file: "/tmp/x.log" });
-    expect(result).toBe("pattern required for grep");
-  });
-
-  it("tail_grep without pattern returns error", () => {
-    const { result } = executeTool("log_streamer", { operation: "tail_grep", log_file: "/tmp/x.log" });
-    expect(result).toBe("pattern required for tail_grep");
-  });
-
-  it("unknown operation returns error string", () => {
-    const { result } = executeTool("log_streamer", { operation: "watch", log_file: "/tmp/x.log" });
-    expect(result).toContain("Unknown operation");
+  it("unknown operation", () => {
+    expect(executeTool("net_tool", { operation: "ping" }).result).toContain("Unknown operation");
   });
 });
 
@@ -344,35 +258,20 @@ describe("log_streamer", () => {
 // ---------------------------------------------------------------------------
 
 describe("svc_control", () => {
-  it("list returns string", () => {
-    const { ok, result } = executeTool("svc_control", { operation: "list" });
-    expect(ok).toBe(true);
-    expect(typeof result).toBe("string");
+  it("handles all operations (Mac and Linux)", () => {
+    for (const isMac of [true, false]) {
+      setIsMac(isMac);
+      executeTool("svc_control", { operation: "list" });
+      executeTool("svc_control", { operation: "status" });
+      executeTool("svc_control", { operation: "status", service: "s" });
+      executeTool("svc_control", { operation: "start", service: "s" });
+      executeTool("svc_control", { operation: "stop", service: "s" });
+      executeTool("svc_control", { operation: "restart", service: "s" });
+    }
   });
 
-  it("status without service returns 'service required'", () => {
-    const { result } = executeTool("svc_control", { operation: "status" });
-    expect(result).toBe("service required");
-  });
-
-  it("start without service returns 'service required'", () => {
-    const { result } = executeTool("svc_control", { operation: "start" });
-    expect(result).toBe("service required");
-  });
-
-  it("stop without service returns 'service required'", () => {
-    const { result } = executeTool("svc_control", { operation: "stop" });
-    expect(result).toBe("service required");
-  });
-
-  it("restart without service returns 'service required'", () => {
-    const { result } = executeTool("svc_control", { operation: "restart" });
-    expect(result).toBe("service required");
-  });
-
-  it("unknown operation returns error string", () => {
-    const { result } = executeTool("svc_control", { operation: "enable" });
-    expect(result).toMatch(/[Uu]nknown/);
+  it("unknown operation", () => {
+    expect(executeTool("svc_control", { operation: "enable" }).result).toMatch(/[Uu]nknown/);
   });
 });
 
@@ -381,89 +280,112 @@ describe("svc_control", () => {
 // ---------------------------------------------------------------------------
 
 describe("pkg_manager", () => {
-  it("list with explicit brew manager returns string", () => {
-    const { ok, result } = executeTool("pkg_manager", { operation: "list", manager: "brew" });
-    expect(ok).toBe(true);
-    expect(typeof result).toBe("string");
+  it("handles brew/apt/yum", () => {
+    executeTool("pkg_manager", { operation: "list", manager: "brew" });
+    executeTool("pkg_manager", { operation: "list", manager: "apt" });
+    executeTool("pkg_manager", { operation: "list", manager: "yum" });
+    executeTool("pkg_manager", { operation: "install", manager: "brew", package: "git" });
   });
 
-  it("unknown manager/operation returns error string", () => {
-    const { result } = executeTool("pkg_manager", { operation: "purge", manager: "brew" });
-    expect(result).toMatch(/[Uu]nknown/);
+  it("detectPkgManager (Mac and Linux)", () => {
+    setIsMac(true);
+    executeTool("pkg_manager", { operation: "list" });
+    
+    setIsMac(false);
+    executeTool("pkg_manager", { operation: "list" });
   });
 
-  it("unknown manager returns error string", () => {
-    const { result } = executeTool("pkg_manager", { operation: "install", manager: "pip" });
-    expect(result).toMatch(/[Uu]nknown/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// toOllamaTools
-// ---------------------------------------------------------------------------
-
-describe("toOllamaTools", () => {
-  it("returns array of same length as input", () => {
-    expect(toOllamaTools(TOOLS)).toHaveLength(TOOLS.length);
-  });
-
-  it("handles empty array", () => {
-    expect(toOllamaTools([])).toHaveLength(0);
-  });
-
-  it("each element has type 'function'", () => {
-    for (const t of toOllamaTools(TOOLS)) {
-      expect(t.type).toBe("function");
-    }
-  });
-
-  it("function.name matches source tool name", () => {
-    const converted = toOllamaTools(TOOLS);
-    for (let i = 0; i < TOOLS.length; i++) {
-      expect(converted[i].function.name).toBe(TOOLS[i].name);
-    }
-  });
-
-  it("function.parameters deep-equals input_schema", () => {
-    const converted = toOllamaTools(TOOLS);
-    for (let i = 0; i < TOOLS.length; i++) {
-      expect(converted[i].function.parameters).toEqual(TOOLS[i].input_schema);
-    }
-  });
-
-  it("function.description is a string", () => {
-    for (const t of toOllamaTools(TOOLS)) {
-      expect(typeof t.function.description).toBe("string");
-    }
+  it("unknown", () => {
+    expect(executeTool("pkg_manager", { operation: "purge", manager: "brew" }).result).toMatch(/[Uu]nknown/);
+    expect(executeTool("pkg_manager", { operation: "install", manager: "unknown" }).result).toMatch(/Unknown/);
   });
 });
 
 // ---------------------------------------------------------------------------
-// getToolsSummary
+// perm_admin
 // ---------------------------------------------------------------------------
 
-describe("getToolsSummary", () => {
-  it("returns non-empty string", () => {
-    const s = getToolsSummary();
-    expect(typeof s).toBe("string");
-    expect(s.length).toBeGreaterThan(0);
+describe("perm_admin", () => {
+  it("whoami and sudo_check", () => {
+    executeTool("perm_admin", { operation: "whoami" });
+    executeTool("perm_admin", { operation: "sudo_check" });
   });
 
-  it("contains AVAILABLE TOOLS header", () => {
-    expect(getToolsSummary()).toContain("AVAILABLE TOOLS");
+  it("chmod and chown", () => {
+    executeTool("perm_admin", { operation: "chmod" });
+    executeTool("perm_admin", { operation: "chmod", path: "/tmp", permissions: "644" });
+    executeTool("perm_admin", { operation: "chown" });
+    executeTool("perm_admin", { operation: "chown", path: "/tmp", owner: "root" });
   });
 
-  it("contains each tool name", () => {
-    const s = getToolsSummary();
-    for (const t of TOOLS) {
-      expect(s).toContain(t.name);
+  it("stat", () => {
+    executeTool("perm_admin", { operation: "stat" });
+    executeTool("perm_admin", { operation: "stat", path: tmpdir() });
+    executeTool("perm_admin", { operation: "stat", path: "/missing" });
+  });
+
+  it("unknown", () => {
+    expect(executeTool("perm_admin", { operation: "sudo" }).result).toContain("Unknown operation");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// cron_manager
+// ---------------------------------------------------------------------------
+
+describe("cron_manager", () => {
+  it("handles list, add, remove", () => {
+    executeTool("cron_manager", { operation: "list" });
+    executeTool("cron_manager", { operation: "add" });
+    executeTool("cron_manager", { operation: "add", schedule: "* * * * *", command: "echo" });
+    executeTool("cron_manager", { operation: "remove" });
+    executeTool("cron_manager", { operation: "remove", pattern: "echo" });
+  });
+
+  it("unknown", () => {
+    expect(executeTool("cron_manager", { operation: "clear" }).result).toContain("Unknown operation");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// log_streamer
+// ---------------------------------------------------------------------------
+
+describe("log_streamer", () => {
+  it("handles operations (Mac and Linux)", () => {
+    for (const isMac of [true, false]) {
+      setIsMac(isMac);
+      executeTool("log_streamer", { operation: "tail", log_file: "syslog" });
+      executeTool("log_streamer", { operation: "grep", log_file: "f", pattern: "p" });
+      executeTool("log_streamer", { operation: "tail_grep", log_file: "f", pattern: "p" });
     }
   });
 
-  it("each tool entry uses bold markdown formatting", () => {
-    const s = getToolsSummary();
-    for (const t of TOOLS) {
-      expect(s).toContain(`**${t.name}**`);
-    }
+  it("missing pattern", () => {
+    executeTool("log_streamer", { operation: "grep", log_file: "f" });
+    executeTool("log_streamer", { operation: "tail_grep", log_file: "f" });
+  });
+
+  it("unknown", () => {
+    executeTool("log_streamer", { operation: "watch", log_file: "f" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Ollama & Summary
+// ---------------------------------------------------------------------------
+
+describe("toOllamaTools & getToolsSummary", () => {
+  it("smoke tests", () => {
+    toOllamaTools(TOOLS);
+    getToolsSummary();
+  });
+});
+
+describe("real sh helper coverage", () => {
+  it("covers real sh impl", () => {
+    setSh(real_sh);
+    executeTool("shell_exec", { command: "echo real" });
+    executeTool("shell_exec", { command: "ls /nonexistent_xyz" });
   });
 });

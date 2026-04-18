@@ -9,7 +9,7 @@ export type Tool = Anthropic.Tool;
 // Helpers
 // ---------------------------------------------------------------------------
 
-function sh(cmd: string, timeout = 15000): string {
+let sh_impl = (cmd: string, timeout = 15000): string => {
   try {
     const out = execSync(cmd, { timeout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
     return out.trim() || "(no output)";
@@ -19,9 +19,25 @@ function sh(cmd: string, timeout = 15000): string {
     const stdout = e.stdout?.toString().trim();
     return [stderr, stdout].filter(Boolean).join("\n") || e.message || String(err);
   }
+};
+
+export function setSh(impl: typeof sh_impl) {
+  sh_impl = impl;
 }
 
-const IS_MAC = platform() === "darwin";
+function sh(cmd: string, timeout = 15000): string {
+  return sh_impl(cmd, timeout);
+}
+
+let IS_MAC_VAL = platform() === "darwin";
+
+export function setIsMac(val: boolean) {
+  IS_MAC_VAL = val;
+}
+
+function getIsMac() {
+  return IS_MAC_VAL;
+}
 
 // ---------------------------------------------------------------------------
 // Tool definitions
@@ -275,7 +291,7 @@ function handleSysTelemetry(input: Input): string {
   const parts: string[] = [];
 
   if (metric === "cpu" || metric === "all") {
-    if (IS_MAC) {
+    if (getIsMac()) {
       parts.push("=== CPU ===\n" + sh(`top -l 1 -n 0 | grep -E "^CPU"`));
     } else {
       parts.push("=== CPU ===\n" + sh(`top -bn1 | grep -E "^%Cpu"`));
@@ -283,7 +299,7 @@ function handleSysTelemetry(input: Input): string {
   }
 
   if (metric === "ram" || metric === "all") {
-    if (IS_MAC) {
+    if (getIsMac()) {
       parts.push("=== RAM ===\n" + sh(`vm_stat | head -10`));
     } else {
       parts.push("=== RAM ===\n" + sh(`free -h`));
@@ -302,11 +318,11 @@ function handleNetTool(input: Input): string {
 
   switch (op) {
     case "ports":
-      return sh(IS_MAC ? `lsof -iTCP -sTCP:LISTEN -n -P` : `ss -tlnp`);
+      return sh(getIsMac() ? `lsof -iTCP -sTCP:LISTEN -n -P` : `ss -tlnp`);
     case "connections":
-      return sh(IS_MAC ? `netstat -an | grep -E "ESTABLISHED|LISTEN"` : `ss -tnp`);
+      return sh(getIsMac() ? `netstat -an | grep -E "ESTABLISHED|LISTEN"` : `ss -tnp`);
     case "ip":
-      return sh(IS_MAC ? `ifconfig` : `ip addr show`);
+      return sh(getIsMac() ? `ifconfig` : `ip addr show`);
     case "curl": {
       if (!input.url) return "url required for curl";
       const args = (input.curl_args as string) ?? "";
@@ -321,7 +337,7 @@ function handleSvcControl(input: Input): string {
   const op = input.operation as string;
   const svc = input.service as string | undefined;
 
-  if (IS_MAC) {
+  if (getIsMac()) {
     switch (op) {
       case "list":
         return sh(`launchctl list`);
@@ -362,7 +378,7 @@ function handleSvcControl(input: Input): string {
 
 function detectPkgManager(preferred?: string): string {
   if (preferred && preferred !== "auto") return preferred;
-  if (IS_MAC) return "brew";
+  if (getIsMac()) return "brew";
   try { execSync("which apt", { stdio: "pipe" }); return "apt"; } catch { /* skip */ }
   try { execSync("which yum", { stdio: "pipe" }); return "yum"; } catch { /* skip */ }
   return "brew";
@@ -441,7 +457,7 @@ function handleLogStreamer(input: Input): string {
 
   let logPath = input.log_file as string;
   if (logPath === "syslog" || logPath === "system") {
-    logPath = IS_MAC ? "/var/log/system.log" : "/var/log/syslog";
+    logPath = getIsMac() ? "/var/log/system.log" : "/var/log/syslog";
   }
 
   switch (op) {
