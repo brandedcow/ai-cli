@@ -3,9 +3,8 @@ import { Box, Static, useApp, useInput } from "ink";
 import { InfoBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
 import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
-import { ConfirmBar } from "./ConfirmBar.js";
-import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";
-import { InputBar } from "./InputBar.js";
+import { ActionBar } from "./ActionBar.js";
+import { ConfirmationItem, type ConfirmationRecord } from "./ConfirmationItem.js";
 import { SlashCommandMenu } from "./SlashCommandMenu.js";
 import { useSlashMenu } from "./useSlashMenu.js";
 import { ALL_COMMANDS } from "./slashCommands.js";
@@ -13,7 +12,8 @@ import { streamResponse, type ToolConfirmAction } from "../chat.js";
 
 type ConversationItem =
   | { kind: "message"; data: ChatMessage }
-  | { kind: "tool"; data: ToolCallRecord };
+  | { kind: "tool"; data: ToolCallRecord }
+  | { kind: "confirmation"; data: ConfirmationRecord };
 
 interface AppProps {
   model: string;
@@ -35,6 +35,7 @@ export function App({ model, provider, system }: AppProps) {
   const confirmResolveRef = useRef<((v: ToolConfirmAction) => void) | null>(
     null,
   );
+  const pendingConfirmRef = useRef<{ name: string; input: Record<string, unknown> } | null>(null);
   // Keep a ref in sync so the async callback always sees current messages
   const messagesRef = useRef<ChatMessage[]>([]);
 
@@ -47,13 +48,24 @@ export function App({ model, provider, system }: AppProps) {
     ): Promise<ToolConfirmAction> =>
       new Promise((resolve) => {
         confirmResolveRef.current = resolve;
+        pendingConfirmRef.current = { name, input };
         setPendingConfirm({ name, input });
       }),
     [],
   );
 
   const handleConfirm = useCallback((result: ToolConfirmAction) => {
+    const pending = pendingConfirmRef.current;
     setPendingConfirm(null);
+    if (pending) {
+      const record: ConfirmationRecord = {
+        name: pending.name,
+        input: pending.input,
+        action: result.action,
+        text: result.text,
+      };
+      setItems((prev) => [...prev, { kind: "confirmation", data: record }]);
+    }
     confirmResolveRef.current?.(result);
     confirmResolveRef.current = null;
   }, []);
@@ -183,13 +195,15 @@ export function App({ model, provider, system }: AppProps) {
         onToolConfirm,
       );
 
-      const assistantMsg: ChatMessage = {
-        role: "assistant",
-        content: reply,
-        thought,
-      };
-      messagesRef.current = [...newMessages, assistantMsg];
-      setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+      if (reply) {
+        const assistantMsg: ChatMessage = {
+          role: "assistant",
+          content: reply,
+          thought,
+        };
+        messagesRef.current = [...newMessages, assistantMsg];
+        setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+      }
       setStreamingContent("");
       setStreamingThought("");
       setIsLoading(false);
@@ -203,8 +217,10 @@ export function App({ model, provider, system }: AppProps) {
         {(item, i) =>
           item.kind === "message" ? (
             <Message key={i} message={item.data} />
-          ) : (
+          ) : item.kind === "tool" ? (
             <ToolCall key={i} record={item.data} />
+          ) : (
+            <ConfirmationItem key={i} record={item.data} />
           )
         }
       </Static>
@@ -214,29 +230,15 @@ export function App({ model, provider, system }: AppProps) {
           thought={streamingThought}
         />
       )}
-      {pendingConfirm &&
-      pendingConfirm.name === "file_manager" &&
-      pendingConfirm.input.operation === "write" ? (
-        <FileWriteConfirmBar
-          path={pendingConfirm.input.path as string}
-          content={(pendingConfirm.input.content as string) ?? ""}
-          onConfirm={handleConfirm}
-        />
-      ) : pendingConfirm ? (
-        <ConfirmBar
-          name={pendingConfirm.name}
-          input={pendingConfirm.input}
-          onConfirm={handleConfirm}
-        />
-      ) : (
-        <InputBar
-          value={inputValue}
-          onChange={handleChange}
-          onSubmit={handleSubmit}
-          isLoading={isLoading}
-          suppressTextInput={slashMenu.isOpen}
-        />
-      )}
+      <ActionBar
+        pendingConfirm={pendingConfirm}
+        onConfirm={handleConfirm}
+        inputValue={inputValue}
+        onChange={handleChange}
+        onSubmit={handleSubmit}
+        isLoading={isLoading}
+        suppressTextInput={slashMenu.isOpen}
+      />
       {slashMenu.isOpen ? (
         <SlashCommandMenu
           commands={slashMenu.filteredCommands}

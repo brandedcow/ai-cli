@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { Box, Text, useInput } from "ink";
 import { readFileSync } from "fs";
 import { diffLines } from "diff";
@@ -45,30 +45,19 @@ function buildDiffLines(path: string, newContent: string): { lines: DiffLine[]; 
   return { lines, isNew: false };
 }
 
-const VIEWPORT = 15;
-
 export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfirmBarProps) {
   const { lines, isNew } = React.useMemo(
     () => buildDiffLines(path, content),
     [path, content]
   );
 
-  const maxOffset = Math.max(0, lines.length - VIEWPORT);
-  const [offset, setOffset] = useState(0);
   const picker = usePicker(onConfirm);
 
   useInput((char, key) => {
-    if (char === "k") { setOffset((o) => Math.max(0, o - 1)); return; }
-    if (char === "j") { setOffset((o) => Math.min(maxOffset, o + 1)); return; }
     picker.handleInput(char, key);
   });
 
-  const visible = lines.slice(offset, offset + VIEWPORT);
-  const rangeEnd = Math.min(offset + VIEWPORT, lines.length);
-  const scrollInfo =
-    lines.length > VIEWPORT
-      ? `  j/k scroll  (${offset + 1}–${rangeEnd} of ${lines.length})`
-      : `  ${lines.length} line${lines.length !== 1 ? "s" : ""}`;
+  const lineCount = `  ${lines.length} line${lines.length !== 1 ? "s" : ""}`;
 
   return (
     <Box flexDirection="column" borderStyle="single" borderColor="yellow" marginBottom={1}>
@@ -80,7 +69,7 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
       </Box>
 
       <Box borderStyle="single" borderColor="gray" flexDirection="column" paddingX={1}>
-        {visible.map((line, i) => {
+        {lines.map((line, i) => {
           if (line.kind === "added") {
             return <Text key={i} color="green">{"+ " + line.text}</Text>;
           } else if (line.kind === "removed") {
@@ -93,7 +82,7 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
 
       {/* Footer */}
       <Box paddingX={1} justifyContent="space-between">
-        <Text dimColor>{scrollInfo}</Text>
+        <Text dimColor>{lineCount}</Text>
         <PickerUI
           options={PICKER_OPTIONS}
           selectedIndex={picker.selectedIndex}

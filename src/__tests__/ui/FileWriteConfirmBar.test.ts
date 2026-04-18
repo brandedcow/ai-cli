@@ -114,12 +114,12 @@ describe("FileWriteConfirmBar", () => {
 
   });
 
-  describe("scroll", () => {
+  describe("full diff display", () => {
     beforeEach(() => {
       vi.mocked(readFileSync).mockImplementation(() => { throw new Error("ENOENT"); });
     });
 
-    it("shows scroll info when content exceeds viewport", () => {
+    it("shows all lines without truncation for large files", () => {
       const longContent = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n");
       const { lastFrame } = render(
         React.createElement(FileWriteConfirmBar, {
@@ -128,10 +128,14 @@ describe("FileWriteConfirmBar", () => {
           onConfirm: vi.fn(),
         })
       );
-      expect(lastFrame()).toContain("j/k scroll");
+      const frame = lastFrame()!;
+      // All 20 lines rendered
+      expect(frame).toContain("line 0");
+      expect(frame).toContain("line 19");
+      expect(frame).toContain("20 lines");
     });
 
-    it("shows line count when content fits in viewport", () => {
+    it("shows line count", () => {
       const { lastFrame } = render(
         React.createElement(FileWriteConfirmBar, {
           path: "small.txt",
