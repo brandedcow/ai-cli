@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ToolStatus } from "../tools.js";
+import type { ToolConfirmAction } from "../chat.js";
 
 // ---------------------------------------------------------------------------
 // Mock the Anthropic client module before importing chat
@@ -111,7 +112,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (name, _input, _result, status) => calls.push({ name, status }),
-        async () => true  // approve
+        async (): Promise<ToolConfirmAction> => ({ action: "allow" })  // approve
       );
 
       expect(calls).toHaveLength(1);
@@ -132,7 +133,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (_name, _input, result, status) => calls.push({ status, result }),
-        async () => false  // deny
+        async (): Promise<ToolConfirmAction> => ({ action: "decline" })  // deny
       );
 
       expect(calls[0].status).toBe("denied");
@@ -151,7 +152,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async () => false
+        async (): Promise<ToolConfirmAction> => ({ action: "decline" })
       );
 
       // Second stream call receives the tool_result message
@@ -176,7 +177,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async () => true
+        async (): Promise<ToolConfirmAction> => ({ action: "allow" })
       );
 
       const secondCallMessages = mockStream.mock.calls[1][0].messages as Array<{
@@ -202,7 +203,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (_name, _input, _result, status) => calls.push({ status }),
-        async () => true
+        async (): Promise<ToolConfirmAction> => ({ action: "allow" })
       );
 
       expect(calls[0].status).toBe("error");
@@ -221,7 +222,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async () => true
+        async (): Promise<ToolConfirmAction> => ({ action: "allow" })
       );
 
       const secondCallMessages = mockStream.mock.calls[1][0].messages as Array<{
@@ -323,7 +324,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       undefined,
-      async () => true
+      async (): Promise<ToolConfirmAction> => ({ action: "allow" })
     );
 
     expect(mockStreamOllama).toHaveBeenCalledTimes(2);
@@ -343,7 +344,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       undefined,
-      async () => true
+      async (): Promise<ToolConfirmAction> => ({ action: "allow" })
     );
 
     expect(mockExecuteTool).toHaveBeenCalledWith("shell_exec", { command: "echo hi" });
@@ -358,7 +359,7 @@ describe("streamResponse — Ollama provider", () => {
       .mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [] });
 
     const confirmOrder: string[] = [];
-    const onToolConfirm = vi.fn(async () => { confirmOrder.push("confirm"); return true; });
+    const onToolConfirm = vi.fn(async (): Promise<ToolConfirmAction> => { confirmOrder.push("confirm"); return { action: "allow" }; });
     mockExecuteTool.mockImplementation(() => { confirmOrder.push("execute"); return { ok: true, result: "out" }; });
 
     await streamResponse(
@@ -388,7 +389,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       (_name, _input, _result, status) => calls.push({ status }),
-      async () => false
+      async (): Promise<ToolConfirmAction> => ({ action: "decline" })
     );
 
     expect(mockExecuteTool).not.toHaveBeenCalled();

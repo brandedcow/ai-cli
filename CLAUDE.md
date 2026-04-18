@@ -14,9 +14,15 @@ npm run build
 
 # Run built output
 npm start
-```
 
-No test runner or linter is configured.
+# Tests
+npm test                  # run all tests once
+npm run test:watch        # watch mode
+npm run test:coverage     # coverage report
+
+# Run a single test file
+npx vitest run src/__tests__/chat.test.ts
+```
 
 ## CLI Usage
 
@@ -45,17 +51,38 @@ Both call `streamResponse()` in `src/chat.ts`, which dispatches to either:
 - **Anthropic** path via `src/client.ts` (lazy singleton) using `@anthropic-ai/sdk` streaming with ephemeral cache on the system prompt
 - **Ollama** path via `src/ollama.ts` using raw `fetch` to `/api/chat` with NDJSON stream parsing
 
-The Ink UI (`src/ui/`) uses `<Static>` for completed messages (so they don't re-render) and a separate `StreamingMessage` component for the in-progress response. A `messagesRef` keeps the conversation history in sync across async callbacks without stale closure issues.
+### Tool execution flow
 
-**`src/tools.ts`** defines 10 system-level tools (`shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`, `svc_control`, `pkg_manager`, `perm_admin`, `cron_manager`, `log_streamer`) with both Anthropic and Ollama format exports (`TOOLS` and `toOllamaTools()`). These are **not yet wired into the chat loop** — the next step is integrating tool-use into `streamResponse()`.
+`src/tools.ts` defines 10 system-level tools (`shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`, `svc_control`, `pkg_manager`, `perm_admin`, `cron_manager`, `log_streamer`). Tools are wired into both `streamAnthropicWithTools` and `streamOllamaWithTools` in `src/chat.ts`.
 
-## Key Constants (`src/config.ts`)
+Both provider paths share the same confirmation pattern:
+1. Model returns `stop_reason: "tool_use"` (Anthropic) or `tool_calls` in message (Ollama)
+2. `onToolConfirm` callback suspends execution via a `Promise` resolved by user input
+3. User chooses allow / decline / question/discuss
+4. `executeTool()` is called (or skipped), result appended to messages, loop continues
+
+`ToolConfirmAction` type in `src/chat.ts` describes the three possible confirm outcomes.
+
+### Ink UI (`src/ui/`)
+
+- `App.tsx` — root component; owns all state: `items` (completed conversation items), `streamingContent/Thought` (live stream), `pendingConfirm` (tool approval gate)
+- `messagesRef` — ref kept in sync with state so async streaming callbacks see current history without stale closures
+- `<Static>` wraps completed items so they never re-render; only the active streaming message and input bar update
+- Confirm routing: `file_manager` write → `FileWriteConfirmBar`; all other tools → `ConfirmBar`
+- `ConfirmBar.tsx` / `FileWriteConfirmBar.tsx` — resolve the pending `Promise` via `handleConfirm`
+
+### Key constants (`src/config.ts`)
 
 - `DEFAULT_MODEL` = `claude-opus-4-6`
-- `DEFAULT_OLLAMA_MODEL` = `gemma4:26b` (defined in `src/ollama.ts`)
+- `DEFAULT_OLLAMA_MODEL` = `gemma4:26b` (in `src/ollama.ts`)
 - `MAX_TOKENS` = `64000`
-- Default provider in `runChat`/`runAsk` is `"ollama"` (not anthropic)
+- Default provider = `"ollama"` (both `runChat` and `runAsk`)
+- `buildSystemPrompt()` appends `getToolsSummary()` to whatever system prompt is passed in
 
 ## Module System
 
-Pure ESM (`"type": "module"`). All internal imports must use `.js` extensions even for `.ts` source files (TypeScript `bundler` module resolution). JSX uses `react-jsx` transform — no need to import React in scope, but it must be listed as a dependency.
+Pure ESM (`"type": "module"`). All internal imports must use `.js` extensions even for `.ts` source files (TypeScript `bundler` module resolution). JSX uses `react-jsx` transform — no need to import React in every file, but `react` must remain a listed dependency.
+
+## Testing
+
+Uses **vitest**. Tests live in `src/__tests__/`. The Anthropic client, Ollama streamer, and tool executor are all vi-mocked at the module level — tests never hit real APIs or shell. `setSh()` and `setIsMac()` exports in `src/tools.ts` allow overriding internals in unit tests.

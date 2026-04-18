@@ -9,6 +9,11 @@ import { App } from "./ui/App.js";
 
 type Message = Anthropic.MessageParam;
 
+export type ToolConfirmAction =
+  | { action: "allow" }
+  | { action: "decline" }
+  | { action: "question" | "discuss"; text: string };
+
 export async function streamResponse(
   messages: Message[],
   model: string,
@@ -21,7 +26,7 @@ export async function streamResponse(
     result: string,
     status: ToolStatus
   ) => void,
-  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
+  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>
 ): Promise<{ text: string; thought: string }> {
   const finalSystem = buildSystemPrompt(system);
 
@@ -49,7 +54,7 @@ async function streamAnthropicWithTools(
     result: string,
     status: ToolStatus
   ) => void,
-  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
+  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>
 ): Promise<{ text: string; thought: string }> {
   const client = getClient();
   let currentMessages = [...messages];
@@ -137,17 +142,25 @@ async function streamAnthropicWithTools(
     for (const block of blocks) {
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
-        const approved = onToolConfirm ? await onToolConfirm(block.name, input) : true;
-        const { ok, result } = approved
-          ? executeTool(block.name, input)
-          : { ok: false, result: "[tool execution denied by user]" };
-        const status = !approved ? "denied" : ok ? "success" : "error";
+        const confirmed = onToolConfirm ? await onToolConfirm(block.name, input) : { action: "allow" as const };
+        let ok: boolean;
+        let result: string;
+        if (confirmed.action === "allow") {
+          ({ ok, result } = executeTool(block.name, input));
+        } else if (confirmed.action === "decline") {
+          ok = false;
+          result = "[tool execution denied by user]";
+        } else {
+          ok = false;
+          result = `[User ${confirmed.action}: "${confirmed.text}" — tool not executed]`;
+        }
+        const status = confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
         onToolCall?.(block.name, input, result, status);
         toolResults.push({
           type: "tool_result",
           tool_use_id: block.id,
           content: result,
-          is_error: !approved || !ok,
+          is_error: confirmed.action !== "allow" || !ok,
         });
       }
     }
@@ -169,7 +182,7 @@ async function streamOllamaWithTools(
     result: string,
     status: ToolStatus
   ) => void,
-  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<boolean>
+  onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>
 ): Promise<{ text: string; thought: string }> {
   let currentMessages = [...messages] as any[];
   let finalText = "";
@@ -199,11 +212,19 @@ async function streamOllamaWithTools(
     // Execute each tool and add results to history with ID
     for (const tc of toolCalls) {
       const { name, arguments: args } = tc.function;
-      const approved = onToolConfirm ? await onToolConfirm(name, args) : true;
-      const { ok, result } = approved
-        ? executeTool(name, args)
-        : { ok: false, result: "[tool execution denied by user]" };
-      const status = !approved ? "denied" : ok ? "success" : "error";
+      const confirmed = onToolConfirm ? await onToolConfirm(name, args) : { action: "allow" as const };
+      let ok: boolean;
+      let result: string;
+      if (confirmed.action === "allow") {
+        ({ ok, result } = executeTool(name, args));
+      } else if (confirmed.action === "decline") {
+        ok = false;
+        result = "[tool execution denied by user]";
+      } else {
+        ok = false;
+        result = `[User ${confirmed.action}: "${confirmed.text}" — tool not executed]`;
+      }
+      const status = confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
       onToolCall?.(name, args, result, status);
       currentMessages.push({
         role: "tool",

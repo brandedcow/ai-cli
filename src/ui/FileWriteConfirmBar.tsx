@@ -2,12 +2,15 @@ import React, { useState } from "react";
 import { Box, Text, useInput } from "ink";
 import { readFileSync } from "fs";
 import { diffLines } from "diff";
+import type { ToolConfirmAction } from "../chat.js";
 
 interface FileWriteConfirmBarProps {
   path: string;
   content: string;
-  onConfirm: (approved: boolean) => void;
+  onConfirm: (result: ToolConfirmAction) => void;
 }
+
+type Mode = "choose" | "question" | "discuss";
 
 type DiffLine = {
   text: string;
@@ -52,16 +55,37 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
 
   const maxOffset = Math.max(0, lines.length - VIEWPORT);
   const [offset, setOffset] = useState(0);
+  const [mode, setMode] = useState<Mode>("choose");
+  const [text, setText] = useState("");
 
   useInput((char, key) => {
-    if (key.upArrow || char === "k") {
-      setOffset((o) => Math.max(0, o - 1));
-    } else if (key.downArrow || char === "j") {
-      setOffset((o) => Math.min(maxOffset, o + 1));
-    } else if (char === "y" || char === "Y") {
-      onConfirm(true);
-    } else if (char === "n" || char === "N" || key.escape) {
-      onConfirm(false);
+    if (mode === "choose") {
+      if (key.upArrow || char === "k") {
+        setOffset((o) => Math.max(0, o - 1));
+      } else if (key.downArrow || char === "j") {
+        setOffset((o) => Math.min(maxOffset, o + 1));
+      } else if (char === "y" || char === "Y") {
+        onConfirm({ action: "allow" });
+      } else if (char === "n" || char === "N" || key.escape) {
+        onConfirm({ action: "decline" });
+      } else if (char === "?") {
+        setMode("question");
+      } else if (char === "d" || char === "D") {
+        setMode("discuss");
+      }
+    } else {
+      if (key.escape) {
+        setMode("choose");
+        setText("");
+      } else if (key.return) {
+        if (text.trim()) {
+          onConfirm({ action: mode, text: text.trim() });
+        }
+      } else if (key.backspace || key.delete) {
+        setText((prev) => prev.slice(0, -1));
+      } else if (char) {
+        setText((prev) => prev + char);
+      }
     }
   });
 
@@ -102,7 +126,21 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
       {/* Footer */}
       <Box paddingX={1} justifyContent="space-between">
         <Text dimColor>{scrollInfo}</Text>
-        <Text color="yellow" bold>{"Write file? [y/N]"}</Text>
+        {mode === "choose" ? (
+          <Box>
+            <Text color="green" bold>{"[y] allow  "}</Text>
+            <Text color="magenta" bold>{"[?] question  "}</Text>
+            <Text color="blue" bold>{"[d] discuss  "}</Text>
+            <Text color="red" bold>{"[n] decline"}</Text>
+          </Box>
+        ) : (
+          <Box>
+            <Text color={mode === "question" ? "magenta" : "blue"} bold>{(mode === "question" ? "Question" : "Discuss") + ": "}</Text>
+            <Text>{text}</Text>
+            <Text color="gray">{"█"}</Text>
+            <Text dimColor>{"  [enter] send  [esc] back"}</Text>
+          </Box>
+        )}
       </Box>
     </Box>
   );

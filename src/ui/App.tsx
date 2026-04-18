@@ -6,7 +6,7 @@ import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { ConfirmBar } from "./ConfirmBar.js";
 import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";
 import { InputBar } from "./InputBar.js";
-import { streamResponse } from "../chat.js";
+import { streamResponse, type ToolConfirmAction } from "../chat.js";
 
 type ConversationItem =
   | { kind: "message"; data: ChatMessage }
@@ -29,12 +29,12 @@ export function App({ model, provider, system }: AppProps) {
     name: string;
     input: Record<string, unknown>;
   } | null>(null);
-  const confirmResolveRef = useRef<((v: boolean) => void) | null>(null);
+  const confirmResolveRef = useRef<((v: ToolConfirmAction) => void) | null>(null);
   // Keep a ref in sync so the async callback always sees current messages
   const messagesRef = useRef<ChatMessage[]>([]);
 
   const onToolConfirm = useCallback(
-    (name: string, input: Record<string, unknown>): Promise<boolean> =>
+    (name: string, input: Record<string, unknown>): Promise<ToolConfirmAction> =>
       new Promise((resolve) => {
         confirmResolveRef.current = resolve;
         setPendingConfirm({ name, input });
@@ -42,9 +42,9 @@ export function App({ model, provider, system }: AppProps) {
     []
   );
 
-  const handleConfirm = useCallback((approved: boolean) => {
+  const handleConfirm = useCallback((result: ToolConfirmAction) => {
     setPendingConfirm(null);
-    confirmResolveRef.current?.(approved);
+    confirmResolveRef.current?.(result);
     confirmResolveRef.current = null;
   }, []);
 
