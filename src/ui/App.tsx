@@ -1,11 +1,14 @@
 import React, { useState, useCallback, useRef } from "react";
-import { Box, Static, useApp } from "ink";
+import { Box, Static, useApp, useInput } from "ink";
 import { InfoBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
 import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { ConfirmBar } from "./ConfirmBar.js";
 import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";
 import { InputBar } from "./InputBar.js";
+import { SlashCommandMenu } from "./SlashCommandMenu.js";
+import { useSlashMenu } from "./useSlashMenu.js";
+import { ALL_COMMANDS } from "./slashCommands.js";
 import { streamResponse, type ToolConfirmAction } from "../chat.js";
 
 type ConversationItem =
@@ -29,17 +32,24 @@ export function App({ model, provider, system }: AppProps) {
     name: string;
     input: Record<string, unknown>;
   } | null>(null);
-  const confirmResolveRef = useRef<((v: ToolConfirmAction) => void) | null>(null);
+  const confirmResolveRef = useRef<((v: ToolConfirmAction) => void) | null>(
+    null,
+  );
   // Keep a ref in sync so the async callback always sees current messages
   const messagesRef = useRef<ChatMessage[]>([]);
 
+  const slashMenu = useSlashMenu(inputValue);
+
   const onToolConfirm = useCallback(
-    (name: string, input: Record<string, unknown>): Promise<ToolConfirmAction> =>
+    (
+      name: string,
+      input: Record<string, unknown>,
+    ): Promise<ToolConfirmAction> =>
       new Promise((resolve) => {
         confirmResolveRef.current = resolve;
         setPendingConfirm({ name, input });
       }),
-    []
+    [],
   );
 
   const handleConfirm = useCallback((result: ToolConfirmAction) => {
@@ -48,10 +58,90 @@ export function App({ model, provider, system }: AppProps) {
     confirmResolveRef.current = null;
   }, []);
 
+  const handleChange = useCallback(
+    (value: string) => {
+      slashMenu.handleInputChange(value, setInputValue);
+    },
+    [slashMenu],
+  );
+
+  const handleSlashCommand = useCallback(
+    (commandName: string) => {
+      switch (commandName) {
+        case "exit":
+          exit();
+          break;
+        case "clear":
+          messagesRef.current = [];
+          setItems([]);
+          break;
+        case "help": {
+          const msg: ChatMessage = {
+            role: "assistant",
+            content: ALL_COMMANDS.map(
+              (c) => `/${c.name} — ${c.description}`,
+            ).join("\n"),
+          };
+          setItems((prev) => [...prev, { kind: "message", data: msg }]);
+          break;
+        }
+        case "model": {
+          const msg: ChatMessage = {
+            role: "assistant",
+            content: `Model: ${model}\nProvider: ${provider}`,
+          };
+          setItems((prev) => [...prev, { kind: "message", data: msg }]);
+          break;
+        }
+        default:
+          break;
+      }
+    },
+    [exit, model, provider],
+  );
+
+  useInput(
+    (char, key) => {
+      if (key.upArrow) {
+        slashMenu.moveUp();
+      } else if (key.downArrow) {
+        slashMenu.moveDown(slashMenu.filteredCommands.length);
+      } else if (key.escape) {
+        slashMenu.close();
+      } else if (key.tab) {
+        const cmd = slashMenu.getSelectedCommand();
+        if (cmd) {
+          setInputValue("/" + cmd.name + " ");
+          slashMenu.close();
+        }
+      } else if (key.return) {
+        const cmd = slashMenu.getSelectedCommand();
+        if (cmd) {
+          handleSlashCommand(cmd.name);
+          setInputValue("");
+          slashMenu.close();
+        }
+      } else if (key.backspace || key.delete) {
+        setInputValue((v) => v.slice(0, -1));
+      } else if (char) {
+        setInputValue((v) => v + char);
+      }
+    },
+    { isActive: slashMenu.isOpen },
+  );
+
   const handleSubmit = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
       if (!trimmed) return;
+
+      if (trimmed.startsWith("/")) {
+        const commandName = trimmed.slice(1).split(" ")[0].toLowerCase();
+        handleSlashCommand(commandName);
+        setInputValue("");
+        return;
+      }
+
       if (trimmed.toLowerCase() === "exit") {
         exit();
         return;
@@ -93,14 +183,18 @@ export function App({ model, provider, system }: AppProps) {
         onToolConfirm,
       );
 
-      const assistantMsg: ChatMessage = { role: "assistant", content: reply, thought };
+      const assistantMsg: ChatMessage = {
+        role: "assistant",
+        content: reply,
+        thought,
+      };
       messagesRef.current = [...newMessages, assistantMsg];
       setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
       setStreamingContent("");
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, exit, onToolConfirm],
+    [model, system, provider, exit, onToolConfirm, handleSlashCommand],
   );
 
   return (
@@ -114,10 +208,15 @@ export function App({ model, provider, system }: AppProps) {
           )
         }
       </Static>
-      {isLoading && <StreamingMessage content={streamingContent} thought={streamingThought} />}
+      {isLoading && (
+        <StreamingMessage
+          content={streamingContent}
+          thought={streamingThought}
+        />
+      )}
       {pendingConfirm &&
-        pendingConfirm.name === "file_manager" &&
-        pendingConfirm.input.operation === "write" ? (
+      pendingConfirm.name === "file_manager" &&
+      pendingConfirm.input.operation === "write" ? (
         <FileWriteConfirmBar
           path={pendingConfirm.input.path as string}
           content={(pendingConfirm.input.content as string) ?? ""}
@@ -132,12 +231,20 @@ export function App({ model, provider, system }: AppProps) {
       ) : (
         <InputBar
           value={inputValue}
-          onChange={setInputValue}
+          onChange={handleChange}
           onSubmit={handleSubmit}
           isLoading={isLoading}
+          suppressTextInput={slashMenu.isOpen}
         />
       )}
-      <InfoBar model={model} provider={provider} />
+      {slashMenu.isOpen ? (
+        <SlashCommandMenu
+          commands={slashMenu.filteredCommands}
+          selectedIndex={slashMenu.selectedIndex}
+        />
+      ) : (
+        <InfoBar model={model} provider={provider} />
+      )}
     </Box>
   );
 }
