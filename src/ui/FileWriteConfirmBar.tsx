@@ -10,7 +10,14 @@ interface FileWriteConfirmBarProps {
   onConfirm: (result: ToolConfirmAction) => void;
 }
 
-type Mode = "choose" | "question" | "discuss";
+type Action = "allow" | "discuss" | "decline";
+type Mode = "menu" | "input";
+
+const OPTIONS: { label: string; action: Action; color: string; hint: string }[] = [
+  { label: "Allow",   action: "allow",   color: "green", hint: "Add note (optional)" },
+  { label: "Discuss", action: "discuss",  color: "blue",  hint: "Message" },
+  { label: "Decline", action: "decline",  color: "red",   hint: "Add note (optional)" },
+];
 
 type DiffLine = {
   text: string;
@@ -55,32 +62,35 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
 
   const maxOffset = Math.max(0, lines.length - VIEWPORT);
   const [offset, setOffset] = useState(0);
-  const [mode, setMode] = useState<Mode>("choose");
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [mode, setMode] = useState<Mode>("menu");
   const [text, setText] = useState("");
 
   useInput((char, key) => {
-    if (mode === "choose") {
-      if (key.upArrow || char === "k") {
+    if (mode === "menu") {
+      if (char === "k") {
         setOffset((o) => Math.max(0, o - 1));
-      } else if (key.downArrow || char === "j") {
+      } else if (char === "j") {
         setOffset((o) => Math.min(maxOffset, o + 1));
-      } else if (char === "y" || char === "Y") {
-        onConfirm({ action: "allow" });
-      } else if (char === "n" || char === "N" || key.escape) {
+      } else if (key.upArrow) {
+        setSelectedIndex((i) => (i - 1 + OPTIONS.length) % OPTIONS.length);
+      } else if (key.downArrow) {
+        setSelectedIndex((i) => (i + 1) % OPTIONS.length);
+      } else if (key.return) {
+        onConfirm({ action: OPTIONS[selectedIndex].action });
+      } else if (key.escape) {
         onConfirm({ action: "decline" });
-      } else if (char === "?") {
-        setMode("question");
-      } else if (char === "d" || char === "D") {
-        setMode("discuss");
+      } else if (char && !key.ctrl && !key.meta) {
+        setText(char);
+        setMode("input");
       }
     } else {
       if (key.escape) {
-        setMode("choose");
+        setMode("menu");
         setText("");
       } else if (key.return) {
-        if (text.trim()) {
-          onConfirm({ action: mode, text: text.trim() });
-        }
+        const { action } = OPTIONS[selectedIndex];
+        onConfirm(text.trim() ? { action, text: text.trim() } : { action });
       } else if (key.backspace || key.delete) {
         setText((prev) => prev.slice(0, -1));
       } else if (char) {
@@ -93,8 +103,10 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
   const rangeEnd = Math.min(offset + VIEWPORT, lines.length);
   const scrollInfo =
     lines.length > VIEWPORT
-      ? `  ↑↓/jk scroll  (${offset + 1}–${rangeEnd} of ${lines.length})`
+      ? `  j/k scroll  (${offset + 1}–${rangeEnd} of ${lines.length})`
       : `  ${lines.length} line${lines.length !== 1 ? "s" : ""}`;
+
+  const selected = OPTIONS[selectedIndex];
 
   return (
     <Box flexDirection="column" borderStyle="single" borderColor="yellow" marginBottom={1}>
@@ -108,17 +120,11 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
       <Box borderStyle="single" borderColor="gray" flexDirection="column" paddingX={1}>
         {visible.map((line, i) => {
           if (line.kind === "added") {
-            return (
-              <Text key={i} color="green">{"+ " + line.text}</Text>
-            );
+            return <Text key={i} color="green">{"+ " + line.text}</Text>;
           } else if (line.kind === "removed") {
-            return (
-              <Text key={i} color="red">{"- " + line.text}</Text>
-            );
+            return <Text key={i} color="red">{"- " + line.text}</Text>;
           } else {
-            return (
-              <Text key={i} dimColor>{"  " + line.text}</Text>
-            );
+            return <Text key={i} dimColor>{"  " + line.text}</Text>;
           }
         })}
       </Box>
@@ -126,19 +132,21 @@ export function FileWriteConfirmBar({ path, content, onConfirm }: FileWriteConfi
       {/* Footer */}
       <Box paddingX={1} justifyContent="space-between">
         <Text dimColor>{scrollInfo}</Text>
-        {mode === "choose" ? (
+        {mode === "menu" ? (
           <Box>
-            <Text color="green" bold>{"[y] allow  "}</Text>
-            <Text color="magenta" bold>{"[?] question  "}</Text>
-            <Text color="blue" bold>{"[d] discuss  "}</Text>
-            <Text color="red" bold>{"[n] decline"}</Text>
+            {OPTIONS.map((opt, i) => (
+              <Text key={opt.action} color={i === selectedIndex ? opt.color : undefined} bold={i === selectedIndex}>
+                {i === selectedIndex ? "❯ " : "  "}{opt.label}{"  "}
+              </Text>
+            ))}
+            <Text dimColor>{"↑↓ navigate  [enter] confirm  [type] add note  [esc] decline"}</Text>
           </Box>
         ) : (
           <Box>
-            <Text color={mode === "question" ? "magenta" : "blue"} bold>{(mode === "question" ? "Question" : "Discuss") + ": "}</Text>
+            <Text color={selected.color} bold>{selected.hint + ": "}</Text>
             <Text>{text}</Text>
             <Text color="gray">{"█"}</Text>
-            <Text dimColor>{"  [enter] send  [esc] back"}</Text>
+            <Text dimColor>{"  [enter] confirm  [esc] back"}</Text>
           </Box>
         )}
       </Box>

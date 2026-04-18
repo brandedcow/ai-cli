@@ -10,9 +10,9 @@ import { App } from "./ui/App.js";
 type Message = Anthropic.MessageParam;
 
 export type ToolConfirmAction =
-  | { action: "allow" }
-  | { action: "decline" }
-  | { action: "question" | "discuss"; text: string };
+  | { action: "allow"; text?: string }
+  | { action: "decline"; text?: string }
+  | { action: "discuss"; text?: string };
 
 export async function streamResponse(
   messages: Message[],
@@ -139,6 +139,7 @@ async function streamAnthropicWithTools(
 
     // Execute each tool, notify caller, collect results
     const toolResults: Array<Anthropic.Messages.ToolResultBlockParam> = [];
+    const userTextBlocks: Array<Anthropic.Messages.TextBlockParam> = [];
     for (const block of blocks) {
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
@@ -147,12 +148,9 @@ async function streamAnthropicWithTools(
         let result: string;
         if (confirmed.action === "allow") {
           ({ ok, result } = executeTool(block.name, input));
-        } else if (confirmed.action === "decline") {
-          ok = false;
-          result = "[tool execution denied by user]";
         } else {
           ok = false;
-          result = `[User ${confirmed.action}: "${confirmed.text}" — tool not executed]`;
+          result = "[tool not executed]";
         }
         const status = confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
         onToolCall?.(block.name, input, result, status);
@@ -162,10 +160,17 @@ async function streamAnthropicWithTools(
           content: result,
           is_error: confirmed.action !== "allow" || !ok,
         });
+        if (confirmed.text) {
+          userTextBlocks.push({ type: "text", text: `User: ${confirmed.text}` });
+        }
       }
     }
 
-    currentMessages = [...currentMessages, { role: "user", content: toolResults }];
+    const userContent: Array<Anthropic.Messages.ToolResultBlockParam | Anthropic.Messages.TextBlockParam> = [
+      ...toolResults,
+      ...userTextBlocks,
+    ];
+    currentMessages = [...currentMessages, { role: "user", content: userContent }];
   }
 
   return { text: finalText, thought: finalThought };
@@ -217,12 +222,9 @@ async function streamOllamaWithTools(
       let result: string;
       if (confirmed.action === "allow") {
         ({ ok, result } = executeTool(name, args));
-      } else if (confirmed.action === "decline") {
-        ok = false;
-        result = "[tool execution denied by user]";
       } else {
         ok = false;
-        result = `[User ${confirmed.action}: "${confirmed.text}" — tool not executed]`;
+        result = "[tool not executed]";
       }
       const status = confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
       onToolCall?.(name, args, result, status);
@@ -231,6 +233,12 @@ async function streamOllamaWithTools(
         tool_call_id: tc.id,
         content: result,
       });
+      if (confirmed.text) {
+        currentMessages.push({
+          role: "user",
+          content: `User: ${confirmed.text}`,
+        });
+      }
     }
   }
 

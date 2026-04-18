@@ -4,7 +4,7 @@ import { render } from "ink-testing-library";
 import { ConfirmBar } from "../../ui/ConfirmBar.js";
 
 describe("ConfirmBar", () => {
-  it("renders tool name and [y/N] prompt", () => {
+  it("renders tool name and all options", () => {
     const { lastFrame } = render(
       React.createElement(ConfirmBar, {
         name: "shell_exec",
@@ -13,43 +13,26 @@ describe("ConfirmBar", () => {
       })
     );
     expect(lastFrame()).toContain("shell_exec");
-    expect(lastFrame()).toContain("[y/N]");
+    expect(lastFrame()).toContain("Allow");
+    expect(lastFrame()).toContain("Discuss");
+    expect(lastFrame()).toContain("Decline");
   });
 
-  it("calls onConfirm(true) on 'y'", () => {
-    const onConfirm = vi.fn();
-    const { stdin } = render(
-      React.createElement(ConfirmBar, { name: "shell_exec", input: {}, onConfirm })
+  it("shows cursor on first option by default", () => {
+    const { lastFrame } = render(
+      React.createElement(ConfirmBar, {
+        name: "shell_exec",
+        input: {},
+        onConfirm: vi.fn(),
+      })
     );
-    stdin.write("y");
-    expect(onConfirm).toHaveBeenCalledWith(true);
+    expect(lastFrame()).toContain("❯ Allow");
   });
 
-  it("calls onConfirm(true) on 'Y'", () => {
+  it("does not call onConfirm before selection", () => {
     const onConfirm = vi.fn();
-    const { stdin } = render(
-      React.createElement(ConfirmBar, { name: "shell_exec", input: {}, onConfirm })
-    );
-    stdin.write("Y");
-    expect(onConfirm).toHaveBeenCalledWith(true);
-  });
-
-  it("calls onConfirm(false) on 'n'", () => {
-    const onConfirm = vi.fn();
-    const { stdin } = render(
-      React.createElement(ConfirmBar, { name: "shell_exec", input: {}, onConfirm })
-    );
-    stdin.write("n");
-    expect(onConfirm).toHaveBeenCalledWith(false);
-  });
-
-  it("calls onConfirm(false) on 'N'", () => {
-    const onConfirm = vi.fn();
-    const { stdin } = render(
-      React.createElement(ConfirmBar, { name: "shell_exec", input: {}, onConfirm })
-    );
-    stdin.write("N");
-    expect(onConfirm).toHaveBeenCalledWith(false);
+    render(React.createElement(ConfirmBar, { name: "shell_exec", input: {}, onConfirm }));
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it("truncates long input in prompt", () => {

@@ -137,7 +137,7 @@ describe("streamResponse — Anthropic provider", () => {
       );
 
       expect(calls[0].status).toBe("denied");
-      expect(calls[0].result).toBe("[tool execution denied by user]");
+      expect(calls[0].result).toBe("[tool not executed]");
     });
 
     it("sends is_error:true to model when denied", async () => {

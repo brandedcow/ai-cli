@@ -52,6 +52,30 @@ describe("FileWriteConfirmBar", () => {
       );
       expect(lastFrame()).toContain("+ line one");
     });
+
+    it("shows all options in footer", () => {
+      const { lastFrame } = render(
+        React.createElement(FileWriteConfirmBar, {
+          path: "new.txt",
+          content: "hello",
+          onConfirm: vi.fn(),
+        })
+      );
+      expect(lastFrame()).toContain("Allow");
+      expect(lastFrame()).toContain("Discuss");
+      expect(lastFrame()).toContain("Decline");
+    });
+
+    it("shows cursor on first option by default", () => {
+      const { lastFrame } = render(
+        React.createElement(FileWriteConfirmBar, {
+          path: "new.txt",
+          content: "hello",
+          onConfirm: vi.fn(),
+        })
+      );
+      expect(lastFrame()).toContain("❯ Allow");
+    });
   });
 
   describe("existing file", () => {
@@ -76,44 +100,18 @@ describe("FileWriteConfirmBar", () => {
       vi.mocked(readFileSync).mockImplementation(() => { throw new Error("ENOENT"); });
     });
 
-    it("calls onConfirm(true) on 'y'", () => {
+    it("does not call onConfirm before selection", () => {
       const onConfirm = vi.fn();
-      const { stdin } = render(
+      render(
         React.createElement(FileWriteConfirmBar, {
           path: "f.txt",
           content: "x",
           onConfirm,
         })
       );
-      stdin.write("y");
-      expect(onConfirm).toHaveBeenCalledWith(true);
+      expect(onConfirm).not.toHaveBeenCalled();
     });
 
-    it("calls onConfirm(false) on 'n'", () => {
-      const onConfirm = vi.fn();
-      const { stdin } = render(
-        React.createElement(FileWriteConfirmBar, {
-          path: "f.txt",
-          content: "x",
-          onConfirm,
-        })
-      );
-      stdin.write("n");
-      expect(onConfirm).toHaveBeenCalledWith(false);
-    });
-
-    it("calls onConfirm(false) on 'N'", () => {
-      const onConfirm = vi.fn();
-      const { stdin } = render(
-        React.createElement(FileWriteConfirmBar, {
-          path: "f.txt",
-          content: "x",
-          onConfirm,
-        })
-      );
-      stdin.write("N");
-      expect(onConfirm).toHaveBeenCalledWith(false);
-    });
   });
 
   describe("scroll", () => {
@@ -130,7 +128,7 @@ describe("FileWriteConfirmBar", () => {
           onConfirm: vi.fn(),
         })
       );
-      expect(lastFrame()).toContain("of 20");
+      expect(lastFrame()).toContain("j/k scroll");
     });
 
     it("shows line count when content fits in viewport", () => {
