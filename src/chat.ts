@@ -140,6 +140,7 @@ async function streamAnthropicWithTools(
     // Execute each tool, notify caller, collect results
     const toolResults: Array<Anthropic.Messages.ToolResultBlockParam> = [];
     const userTextBlocks: Array<Anthropic.Messages.TextBlockParam> = [];
+    let declined = false;
     for (const block of blocks) {
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
@@ -163,8 +164,14 @@ async function streamAnthropicWithTools(
         if (confirmed.text) {
           userTextBlocks.push({ type: "text", text: `User: ${confirmed.text}` });
         }
+        if (confirmed.action === "decline") {
+          declined = true;
+          break;
+        }
       }
     }
+
+    if (declined) break;
 
     const userContent: Array<Anthropic.Messages.ToolResultBlockParam | Anthropic.Messages.TextBlockParam> = [
       ...toolResults,
@@ -215,6 +222,7 @@ async function streamOllamaWithTools(
     });
 
     // Execute each tool and add results to history with ID
+    let declined = false;
     for (const tc of toolCalls) {
       const { name, arguments: args } = tc.function;
       const confirmed = onToolConfirm ? await onToolConfirm(name, args) : { action: "allow" as const };
@@ -239,7 +247,12 @@ async function streamOllamaWithTools(
           content: `User: ${confirmed.text}`,
         });
       }
+      if (confirmed.action === "decline") {
+        declined = true;
+        break;
+      }
     }
+    if (declined) break;
   }
 
   return { text: finalText, thought: finalThought };

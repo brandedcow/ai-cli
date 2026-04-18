@@ -140,10 +140,8 @@ describe("streamResponse — Anthropic provider", () => {
       expect(calls[0].result).toBe("[tool not executed]");
     });
 
-    it("sends is_error:true to model when denied", async () => {
-      mockStream
-        .mockReturnValueOnce(toolStream("shell_exec", '{"command":"echo x"}'))
-        .mockReturnValueOnce(textStream("ok"));
+    it("stops conversation immediately when denied (no second stream call)", async () => {
+      mockStream.mockReturnValueOnce(toolStream("shell_exec", '{"command":"echo x"}'));
 
       await streamResponse(
         [{ role: "user", content: "run" }],
@@ -155,14 +153,8 @@ describe("streamResponse — Anthropic provider", () => {
         async (): Promise<ToolConfirmAction> => ({ action: "decline" })
       );
 
-      // Second stream call receives the tool_result message
-      const secondCallMessages = mockStream.mock.calls[1][0].messages as Array<{
-        role: string;
-        content: unknown;
-      }>;
-      const toolResultMsg = secondCallMessages.findLast((m) => m.role === "user");
-      const toolResult = (toolResultMsg?.content as Array<{ is_error?: boolean }>)?.[0];
-      expect(toolResult?.is_error).toBe(true);
+      // Declined: stream is called exactly once, conversation stops
+      expect(mockStream).toHaveBeenCalledTimes(1);
     });
 
     it("sends is_error:false to model when approved", async () => {
