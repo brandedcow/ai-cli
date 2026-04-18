@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
 import { Message, StreamingMessage } from "../../ui/Message.js";
@@ -47,11 +47,11 @@ describe("StreamingMessage", () => {
     expect(lastFrame()).toContain("partial");
   });
 
-  it("shows '...' when no content and no thought", () => {
+  it("shows spinner when no content and no thought", () => {
     const { lastFrame } = render(
       React.createElement(StreamingMessage, { content: "" })
     );
-    expect(lastFrame()).toContain("...");
+    expect(lastFrame()).toContain("thinking…");
   });
 
   it("shows thought with cursor when thought present", () => {
@@ -60,5 +60,44 @@ describe("StreamingMessage", () => {
     );
     expect(lastFrame()).toContain("reasoning");
     expect(lastFrame()).toContain("▊");
+  });
+
+  it("hides spinner when thought is streaming (thought takes precedence)", () => {
+    const { lastFrame } = render(
+      React.createElement(StreamingMessage, { content: "", thought: "deep thought" })
+    );
+    expect(lastFrame()).not.toContain("thinking…");
+  });
+
+  it("shows content and hides spinner once tokens arrive", () => {
+    const { lastFrame } = render(
+      React.createElement(StreamingMessage, { content: "hello world" })
+    );
+    expect(lastFrame()).not.toContain("thinking…");
+    expect(lastFrame()).toContain("hello world");
+  });
+});
+
+describe("Loading spinner animation", () => {
+  const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+  it("starts on a braille spinner frame", () => {
+    const { lastFrame } = render(
+      React.createElement(StreamingMessage, { content: "" })
+    );
+    const frame = lastFrame() ?? "";
+    const hasFrame = FRAMES.some((f) => frame.includes(f));
+    expect(hasFrame).toBe(true);
+  });
+
+  it("cleans up interval on unmount (no pending timer leak)", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      React.createElement(StreamingMessage, { content: "" })
+    );
+    unmount();
+    // If interval were not cleared this would throw after test teardown
+    expect(() => vi.runAllTimers()).not.toThrow();
+    vi.useRealTimers();
   });
 });

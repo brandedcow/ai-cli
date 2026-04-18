@@ -1,5 +1,16 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Box, Text } from "ink";
+
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+function useSpinner() {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setFrame((f) => (f + 1) % SPINNER_FRAMES.length), 80);
+    return () => clearInterval(id);
+  }, []);
+  return SPINNER_FRAMES[frame];
+}
 
 export type ChatMessage = {
   role: "user" | "assistant";
@@ -30,6 +41,11 @@ export function Message({ message }: MessageProps) {
   );
 }
 
+function Loading() {
+  const spinner = useSpinner();
+  return <Text color="cyan">{spinner} thinking…</Text>;
+}
+
 interface StreamingMessageProps {
   content: string;
   thought?: string;
@@ -53,7 +69,7 @@ export function StreamingMessage({ content, thought }: StreamingMessageProps) {
           {!thought && <Text color="cyan">▊</Text>}
         </Text>
       ) : (
-        !thought && <Text dimColor>...</Text>
+        !thought && <Loading />
       )}
     </Box>
   );
