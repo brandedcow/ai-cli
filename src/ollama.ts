@@ -3,7 +3,7 @@ import type { OllamaTool } from "./tools.js";
 const OLLAMA_HOST = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 export const DEFAULT_OLLAMA_MODEL = "gemma4:26b";
 
-type OllamaMessage = {
+export type OllamaMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
   tool_calls?: OllamaToolCall[];

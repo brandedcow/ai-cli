@@ -2,6 +2,7 @@ import { Box, Text, useInput } from "ink";
 import type { ToolConfirmAction } from "../chat.js";
 import { usePicker, PICKER_OPTIONS } from "./hooks/usePicker.js";
 import { PickerUI } from "./PickerUI.js";
+import { getCommandLabel } from "./ToolCall.js";
 
 interface ConfirmBarProps {
   name: string;
@@ -10,8 +11,7 @@ interface ConfirmBarProps {
 }
 
 export function ConfirmBar({ name, input, onConfirm }: ConfirmBarProps) {
-  const inputStr = JSON.stringify(input);
-  const shortInput = inputStr.length > 80 ? inputStr.slice(0, 80) + "…" : inputStr;
+  const commandLabel = getCommandLabel(name, input);
   const picker = usePicker(onConfirm);
 
   useInput((char, key) => {
@@ -21,9 +21,8 @@ export function ConfirmBar({ name, input, onConfirm }: ConfirmBarProps) {
   return (
     <Box flexDirection="column" paddingLeft={2} marginBottom={1}>
       <Box>
-        <Text color="yellow" bold>{"⚠ Run "}</Text>
-        <Text color="cyan" bold>{name}</Text>
-        <Text dimColor>{" " + shortInput}</Text>
+        <Text color="yellow" bold>{"⚠ "}</Text>
+        <Text color="cyan" bold>{commandLabel}</Text>
       </Box>
       <PickerUI
         options={PICKER_OPTIONS}

@@ -1,0 +1,88 @@
+import { executeTool, type ToolStatus } from "../tools.js";
+import type { ToolConfirmAction } from "./types.js";
+
+export interface PendingToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+
+export interface ToolRunResult {
+  /** Message to inject as next user turn when action === "discuss" */
+  discussMsg: string | null;
+}
+
+/**
+ * Runs a list of tool calls through the confirm → execute → notify loop.
+ * Caller is responsible for appending the results to their message history.
+ * Returns tool results in the same order as `toolCalls`, plus placeholder
+ * entries for any tools skipped after a "discuss" break.
+ */
+export async function runToolCalls(
+  toolCalls: PendingToolCall[],
+  onToolCall?: (
+    name: string,
+    input: Record<string, unknown>,
+    result: string,
+    status: ToolStatus
+  ) => void,
+  onToolConfirm?: (
+    name: string,
+    input: Record<string, unknown>
+  ) => Promise<ToolConfirmAction>
+): Promise<{
+  results: Array<{ id: string; content: string; isError: boolean }>;
+  userTexts: string[];
+  discussMsg: string | null;
+}> {
+  const results: Array<{ id: string; content: string; isError: boolean }> = [];
+  const userTexts: string[] = [];
+  let discussMsg: string | null = null;
+  let discussIdx = -1;
+
+  for (let i = 0; i < toolCalls.length; i++) {
+    const { id, name, input } = toolCalls[i];
+    const confirmed: ToolConfirmAction = onToolConfirm
+      ? await onToolConfirm(name, input)
+      : { action: "allow" };
+
+    let ok: boolean;
+    let content: string;
+
+    if (confirmed.action === "allow") {
+      ({ ok, result: content } = executeTool(name, input));
+    } else {
+      ok = false;
+      content = "[tool execution paused — user wants to discuss]";
+    }
+
+    const status: ToolStatus =
+      confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
+
+    onToolCall?.(name, input, content, status);
+    results.push({ id, content, isError: confirmed.action !== "allow" || !ok });
+
+    if (confirmed.action === "discuss") {
+      discussMsg = `The user wants to discuss the proposed \`${name}\` tool call before deciding.`;
+      discussIdx = i;
+      break;
+    }
+
+    if (confirmed.action === "allow" && confirmed.text) {
+      userTexts.push(`User: ${confirmed.text}`);
+    }
+  }
+
+  // Placeholders for tools skipped after a "discuss" break
+  if (discussIdx !== -1) {
+    for (let i = discussIdx + 1; i < toolCalls.length; i++) {
+      results.push({
+        id: toolCalls[i].id,
+        content: "[tool not executed — a prior tool is under discussion]",
+        isError: true,
+      });
+    }
+  }
+
+  return { results, userTexts, discussMsg };
+}

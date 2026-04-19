@@ -1,4 +1,5 @@
 import { Box, Text } from "ink";
+import { getCommandLabel } from "./ToolCall.js";
 
 export type ConfirmationRecord = {
   name: string;
@@ -8,8 +9,7 @@ export type ConfirmationRecord = {
 };
 
 export function ConfirmationItem({ record }: { record: ConfirmationRecord }) {
-  const inputStr = JSON.stringify(record.input);
-  const shortInput = inputStr.length > 80 ? inputStr.slice(0, 80) + "…" : inputStr;
+  const commandLabel = getCommandLabel(record.name, record.input);
 
   const badge =
     record.action === "allow"
@@ -19,8 +19,7 @@ export function ConfirmationItem({ record }: { record: ConfirmationRecord }) {
   return (
     <Box flexDirection="column" marginBottom={1} paddingLeft={2}>
       <Box gap={1}>
-        <Text color="yellow" bold>{record.name}</Text>
-        <Text dimColor>{shortInput}</Text>
+        <Text color="cyan" bold>{commandLabel}</Text>
         <Text color={badge.color} bold>{"[" + badge.label + "]"}</Text>
       </Box>
       {record.text && (

@@ -9,6 +9,7 @@ import { SlashCommandMenu } from "./SlashCommandMenu.js";
 import { useSlashMenu } from "./hooks/useSlashMenu.js";
 import { ALL_COMMANDS } from "./slashCommands.js";
 import { streamResponse, type ToolConfirmAction } from "../chat.js";
+import type { ToolStatus } from "../tools.js";
 
 type ConversationItem =
   | { kind: "message"; data: ChatMessage }
@@ -64,7 +65,7 @@ export function App({ model, provider, system }: AppProps) {
         name: pending.name,
         input: pending.input,
         action: result.action,
-        text: result.text,
+        text: "text" in result ? result.text : undefined,
       };
       setItems((prev) => [...prev, { kind: "confirmation", data: record }]);
     }
