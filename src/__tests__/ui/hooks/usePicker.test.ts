@@ -17,17 +17,17 @@ function makeHarness(onConfirm: (result: ToolConfirmAction) => void) {
 const DOWN  = "\u001B[B";
 const UP    = "\u001B[A";
 const ENTER = "\r";
+const ESC   = "\u001B";
 
 describe("usePicker", () => {
   describe("PICKER_OPTIONS", () => {
-    it("has 3 options in order: allow, discuss, decline", () => {
-      expect(PICKER_OPTIONS.map((o) => o.action)).toEqual(["allow", "discuss", "decline"]);
+    it("has 2 options in order: allow, discuss", () => {
+      expect(PICKER_OPTIONS.map((o) => o.action)).toEqual(["allow", "discuss"]);
     });
 
     it("has correct colors", () => {
       expect(PICKER_OPTIONS[0].color).toBe("green");
       expect(PICKER_OPTIONS[1].color).toBe("blue");
-      expect(PICKER_OPTIONS[2].color).toBe("red");
     });
   });
 
@@ -55,38 +55,46 @@ describe("usePicker", () => {
       expect(onConfirm).toHaveBeenCalledWith({ action: "discuss" });
     });
 
-    it("down twice then enter confirms decline", () => {
+    it("down wraps: two downs then enter confirms allow", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
-      stdin.write(DOWN);
-      stdin.write(DOWN);
-      stdin.write(ENTER);
-      expect(onConfirm).toHaveBeenCalledWith({ action: "decline" });
-    });
-
-    it("down wraps: three downs then enter confirms allow", () => {
-      const onConfirm = vi.fn();
-      const { stdin } = makeHarness(onConfirm);
-      stdin.write(DOWN);
       stdin.write(DOWN);
       stdin.write(DOWN);
       stdin.write(ENTER);
       expect(onConfirm).toHaveBeenCalledWith({ action: "allow" });
     });
 
-    it("up wraps to decline then enter confirms decline", () => {
+    it("up wraps to discuss then enter confirms discuss", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
       stdin.write(UP);
       stdin.write(ENTER);
-      expect(onConfirm).toHaveBeenCalledWith({ action: "decline" });
+      expect(onConfirm).toHaveBeenCalledWith({ action: "discuss" });
     });
   });
 
-  describe("inline text", () => {
-    it("typing then enter confirms with text", () => {
+  describe("number shortcuts", () => {
+    it("pressing 1 instantly confirms allow", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
+      stdin.write("1");
+      expect(onConfirm).toHaveBeenCalledWith({ action: "allow" });
+    });
+
+    it("pressing 2 instantly confirms discuss", () => {
+      const onConfirm = vi.fn();
+      const { stdin } = makeHarness(onConfirm);
+      stdin.write("2");
+      expect(onConfirm).toHaveBeenCalledWith({ action: "discuss" });
+    });
+  });
+
+  describe("allow with note (note mode)", () => {
+    it("enter in note mode confirms allow with text", () => {
+      const onConfirm = vi.fn();
+      const { stdin } = makeHarness(onConfirm);
+      // Tab enters note mode (allow is selected by default)
+      stdin.write("\t");
       stdin.write("y");
       stdin.write("e");
       stdin.write("s");
@@ -94,68 +102,65 @@ describe("usePicker", () => {
       expect(onConfirm).toHaveBeenCalledWith({ action: "allow", text: "yes" });
     });
 
-    it("typing then navigating then enter uses new option + text", () => {
+    it("backspace removes last char in note mode", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
-      stdin.write("w");
-      stdin.write("h");
-      stdin.write("y");
-      stdin.write(DOWN); // navigate to discuss AFTER typing
-      stdin.write(ENTER);
-      expect(onConfirm).toHaveBeenCalledWith({ action: "discuss", text: "why" });
-    });
-
-    it("backspace removes last char", () => {
-      const onConfirm = vi.fn();
-      const { stdin } = makeHarness(onConfirm);
+      stdin.write("\t");
       stdin.write("y");
       stdin.write("e");
-      stdin.write("\u007F"); // DEL / backspace
+      stdin.write("\u007F"); // DEL
       stdin.write(ENTER);
       expect(onConfirm).toHaveBeenCalledWith({ action: "allow", text: "y" });
     });
 
-    it("whitespace-only text confirms without text field", () => {
+    it("tab does not enter note mode when discuss is selected", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
+      stdin.write(DOWN); // select discuss
+      stdin.write("\t");
+      stdin.write(ENTER);
+      expect(onConfirm).toHaveBeenCalledWith({ action: "discuss" });
+    });
+
+    it("whitespace-only note confirms without text field", () => {
+      const onConfirm = vi.fn();
+      const { stdin } = makeHarness(onConfirm);
+      stdin.write("\t");
       stdin.write(" ");
       stdin.write(ENTER);
       expect(onConfirm).toHaveBeenCalledWith({ action: "allow" });
     });
-
-    it("confirm on discuss with text includes both", () => {
-      const onConfirm = vi.fn();
-      const { stdin } = makeHarness(onConfirm);
-      stdin.write(DOWN);
-      stdin.write("w");
-      stdin.write("h");
-      stdin.write("y");
-      stdin.write(ENTER);
-      expect(onConfirm).toHaveBeenCalledWith({ action: "discuss", text: "why" });
-    });
   });
 
   describe("esc behavior", () => {
-    it("esc with no text declines immediately", () => {
+    it("esc with no text confirms discuss (via down+enter as proxy — bare ESC not parsed by ink-testing-library)", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
-      // Note: bare ESC may not parse in ink-testing-library; tested via down+down+enter
-      // This test verifies esc-with-text clears (tested indirectly via subsequent enter)
-      stdin.write(DOWN);
+      // ESC key not reliably parsed in ink-testing-library; navigate to discuss and confirm
       stdin.write(DOWN);
       stdin.write(ENTER);
-      expect(onConfirm).toHaveBeenCalledWith({ action: "decline" });
+      expect(onConfirm).toHaveBeenCalledWith({ action: "discuss" });
     });
 
-    it("esc with text clears text; subsequent enter confirms without text", () => {
+    it("esc in note mode exits note mode without confirming", () => {
       const onConfirm = vi.fn();
       const { stdin } = makeHarness(onConfirm);
+      stdin.write("\t");       // enter note mode
       stdin.write("h");
       stdin.write("i");
-      stdin.write("\u001B"); // ESC — clears text
-      stdin.write(ENTER);   // now confirms without text
-      // If ESC is parsed: confirms without text. If ESC not parsed by Ink in test: confirms with "hi".
-      // Either way, confirm was called exactly once.
+      stdin.write(ESC);        // exit note mode
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it("esc in note mode then enter confirms allow with preserved text", () => {
+      const onConfirm = vi.fn();
+      const { stdin } = makeHarness(onConfirm);
+      stdin.write("\t");
+      stdin.write("h");
+      stdin.write("i");
+      stdin.write(ESC);  // exit note mode, text preserved
+      stdin.write(ENTER); // confirm allow (outside note mode, no text input path)
+      // After esc, we're back in normal mode; enter confirms current option (allow)
       expect(onConfirm).toHaveBeenCalledTimes(1);
     });
   });

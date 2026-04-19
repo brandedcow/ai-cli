@@ -5,54 +5,49 @@ interface PickerUIProps {
   options: PickerOption[];
   selectedIndex: number;
   text: string;
-  layout?: "vertical" | "horizontal";
+  noteMode: boolean;
 }
 
-export function PickerUI({ options, selectedIndex, text, layout = "vertical" }: PickerUIProps) {
+export function PickerUI({ options, selectedIndex, text, noteMode }: PickerUIProps) {
   const selected = options[selectedIndex];
   const hasText = text.length > 0;
 
-  if (layout === "horizontal") {
-    return (
-      <Box>
-        {options.map((opt, i) => (
-          <Text key={opt.action} color={i === selectedIndex ? opt.color : undefined} bold={i === selectedIndex}>
-            {i === selectedIndex ? "❯ " : "  "}{opt.label}{"  "}
-          </Text>
-        ))}
-        {hasText ? (
-          <>
-            <Text color={selected.color} bold>{selected.hint + ": "}</Text>
-            <Text>{text}</Text>
-            <Text color="gray">{"█  "}</Text>
-          </>
-        ) : null}
-        <Text dimColor>{"↑↓ navigate  [enter] confirm  [esc] " + (hasText ? "clear" : "decline")}</Text>
-      </Box>
-    );
-  }
-
   return (
     <Box flexDirection="column">
-      {options.map((opt, i) => (
-        <Box key={opt.action}>
-          <Text color={i === selectedIndex ? opt.color : undefined} bold={i === selectedIndex}>
-            {i === selectedIndex ? "❯ " : "  "}{opt.label}
-          </Text>
-        </Box>
-      ))}
+      {options.map((opt, i) => {
+        const isSelected = i === selectedIndex;
+        return (
+          <Box key={opt.action}>
+            <Text color={isSelected ? opt.color : undefined} bold={isSelected}>
+              {isSelected ? "❯ " : "  "}[{i + 1}] {opt.label}
+            </Text>
+            {isSelected && noteMode ? (
+              <>
+                <Text color={opt.color} bold>{", "}</Text>
+                <Text>{text}</Text>
+                <Text color="gray">{"█"}</Text>
+              </>
+            ) : null}
+          </Box>
+        );
+      })}
       <Box>
-        {hasText ? (
-          <>
-            <Text color={selected.color} bold>{"  " + selected.hint + ": "}</Text>
-            <Text>{text}</Text>
-            <Text color="gray">{"█"}</Text>
-          </>
+        {noteMode ? (
+          <Text dimColor>{"  [esc] back"}</Text>
+        ) : selected.action === "allow" ? (
+          hasText ? (
+            <>
+              <Text color={selected.color} bold>{"  Note: "}</Text>
+              <Text>{text}</Text>
+              <Text dimColor>{"  [esc] discuss"}</Text>
+            </>
+          ) : (
+            <Text dimColor>{"  [esc] discuss  [tab] add note"}</Text>
+          )
         ) : (
-          <Text dimColor>{"  [type] add note"}</Text>
+          <Text dimColor>{"  [esc] discuss"}</Text>
         )}
       </Box>
-      <Text dimColor>{"  ↑↓ navigate  [enter] confirm  [esc] " + (hasText ? "clear" : "decline")}</Text>
     </Box>
   );
 }

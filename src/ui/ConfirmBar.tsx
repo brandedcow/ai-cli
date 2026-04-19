@@ -29,7 +29,7 @@ export function ConfirmBar({ name, input, onConfirm }: ConfirmBarProps) {
         options={PICKER_OPTIONS}
         selectedIndex={picker.selectedIndex}
         text={picker.text}
-        layout="vertical"
+        noteMode={picker.noteMode}
       />
     </Box>
   );

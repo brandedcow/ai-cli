@@ -15,7 +15,6 @@ describe("ConfirmBar", () => {
     expect(lastFrame()).toContain("shell_exec");
     expect(lastFrame()).toContain("Allow");
     expect(lastFrame()).toContain("Discuss");
-    expect(lastFrame()).toContain("Decline");
   });
 
   it("shows cursor on first option by default", () => {
@@ -26,7 +25,7 @@ describe("ConfirmBar", () => {
         onConfirm: vi.fn(),
       })
     );
-    expect(lastFrame()).toContain("❯ Allow");
+    expect(lastFrame()).toContain("❯ [1] Allow");
   });
 
   it("does not call onConfirm before selection", () => {

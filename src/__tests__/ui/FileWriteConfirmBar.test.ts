@@ -63,7 +63,6 @@ describe("FileWriteConfirmBar", () => {
       );
       expect(lastFrame()).toContain("Allow");
       expect(lastFrame()).toContain("Discuss");
-      expect(lastFrame()).toContain("Decline");
     });
 
     it("shows cursor on first option by default", () => {
@@ -74,7 +73,7 @@ describe("FileWriteConfirmBar", () => {
           onConfirm: vi.fn(),
         })
       );
-      expect(lastFrame()).toContain("❯ Allow");
+      expect(lastFrame()).toContain("❯ [1] Allow");
     });
   });
 

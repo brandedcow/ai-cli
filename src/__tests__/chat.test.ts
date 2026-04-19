@@ -120,7 +120,7 @@ describe("streamResponse — Anthropic provider", () => {
       expect(calls[0].name).toBe("shell_exec");
     });
 
-    it("calls onToolCall with status:denied when rejected", async () => {
+    it("calls onToolCall with status:denied when discussed", async () => {
       mockStream
         .mockReturnValueOnce(toolStream("shell_exec", '{"command":"rm -rf /"}'))
         .mockReturnValueOnce(textStream("ok"));
@@ -133,14 +133,14 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (_name, _input, result, status) => calls.push({ status, result }),
-        async (): Promise<ToolConfirmAction> => ({ action: "decline" })  // deny
+        async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
       );
 
       expect(calls[0].status).toBe("denied");
-      expect(calls[0].result).toBe("[tool not executed]");
+      expect(calls[0].result).toBe("[tool execution paused — user wants to discuss]");
     });
 
-    it("stops conversation immediately when denied (no second stream call)", async () => {
+    it("does not execute tool when discuss is chosen", async () => {
       mockStream.mockReturnValueOnce(toolStream("shell_exec", '{"command":"echo x"}'));
 
       await streamResponse(
@@ -150,11 +150,11 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async (): Promise<ToolConfirmAction> => ({ action: "decline" })
+        async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
       );
 
-      // Declined: stream is called exactly once, conversation stops
-      expect(mockStream).toHaveBeenCalledTimes(1);
+      // discuss: stream may be called again for LLM to respond, but tool not executed
+      expect(mockExecuteTool).not.toHaveBeenCalled();
     });
 
     it("sends is_error:false to model when approved", async () => {
@@ -224,6 +224,81 @@ describe("streamResponse — Anthropic provider", () => {
       const toolResultMsg = secondCallMessages.findLast((m) => m.role === "user");
       const toolResult = (toolResultMsg?.content as Array<{ is_error?: boolean }>)?.[0];
       expect(toolResult?.is_error).toBe(true);
+    });
+  });
+
+  describe("discuss loop — context injection and loop guard", () => {
+    it("injects discuss message into context at the correct position", async () => {
+      // Call 1: LLM proposes tool → user discusses
+      // Call 2: LLM acknowledges tool results (text) → discussMsg injected
+      // Call 3: LLM receives full context including discuss message
+      mockStream
+        .mockReturnValueOnce(toolStream("shell_exec", '{"command":"whoami"}'))
+        .mockReturnValueOnce(textStream("I see you want to discuss that."))
+        .mockReturnValueOnce(textStream("Understood, proceeding differently."));
+
+      await streamResponse(
+        [{ role: "user", content: "run command" }],
+        "claude-test",
+        "system",
+        "anthropic",
+        () => {},
+        undefined,
+        async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+      );
+
+      expect(mockStream).toHaveBeenCalledTimes(3);
+
+      const thirdCallMessages = mockStream.mock.calls[2][0].messages as Array<{
+        role: string;
+        content: unknown;
+      }>;
+
+      // [0] original user prompt
+      expect(thirdCallMessages[0]).toMatchObject({ role: "user", content: "run command" });
+      // [1] assistant tool_use proposal
+      expect(thirdCallMessages[1].role).toBe("assistant");
+      expect(
+        (thirdCallMessages[1].content as Array<{ type: string }>).some((b) => b.type === "tool_use")
+      ).toBe(true);
+      // [2] user tool_result (paused)
+      expect(thirdCallMessages[2].role).toBe("user");
+      expect(
+        (thirdCallMessages[2].content as Array<{ type: string }>).some((b) => b.type === "tool_result")
+      ).toBe(true);
+      // [3] discuss injection as fresh user turn
+      const discussEntry = thirdCallMessages[3];
+      expect(discussEntry.role).toBe("user");
+      expect(discussEntry.content as string).toContain("discuss");
+      expect(discussEntry.content as string).toContain("shell_exec");
+    });
+
+    it("terminates after MAX_LOOP_ITERATIONS when LLM keeps re-proposing a discussed tool", async () => {
+      // Alternate: odd calls return tool_use, even calls return text
+      // With onToolConfirm always returning "discuss", this would loop forever without the guard
+      let callCount = 0;
+      mockStream.mockImplementation(() => {
+        callCount++;
+        return callCount % 2 === 1
+          ? toolStream("shell_exec", '{"command":"evil"}')
+          : textStream("ok");
+      });
+
+      await expect(
+        streamResponse(
+          [{ role: "user", content: "run" }],
+          "claude-test",
+          "system",
+          "anthropic",
+          () => {},
+          undefined,
+          async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+        )
+      ).resolves.toBeDefined();
+
+      // Loop guard must have fired — capped at MAX_LOOP_ITERATIONS (50) calls
+      expect(mockStream.mock.calls.length).toBeLessThanOrEqual(50);
+      expect(mockStream.mock.calls.length).toBeGreaterThan(1);
     });
   });
 
@@ -367,7 +442,7 @@ describe("streamResponse — Ollama provider", () => {
     expect(confirmOrder).toEqual(["confirm", "execute"]);
   });
 
-  it("skips executeTool when onToolConfirm returns false", async () => {
+  it("skips executeTool when discuss is chosen", async () => {
     const tc = { id: "tc1", function: { name: "shell_exec", arguments: { command: "rm -rf /" } } };
     mockStreamOllama
       .mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [tc] })
@@ -381,7 +456,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       (_name, _input, _result, status) => calls.push({ status }),
-      async (): Promise<ToolConfirmAction> => ({ action: "decline" })
+      async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
     );
 
     expect(mockExecuteTool).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import { Box, Text } from "ink";
 export type ConfirmationRecord = {
   name: string;
   input: Record<string, unknown>;
-  action: "allow" | "decline" | "discuss";
+  action: "allow" | "discuss";
   text?: string;
 };
 
@@ -14,9 +14,7 @@ export function ConfirmationItem({ record }: { record: ConfirmationRecord }) {
   const badge =
     record.action === "allow"
       ? { label: "ALLOWED", color: "green" as const }
-      : record.action === "decline"
-        ? { label: "DECLINED", color: "red" as const }
-        : { label: "DISCUSSED", color: "blue" as const };
+      : { label: "DISCUSSED", color: "blue" as const };
 
   return (
     <Box flexDirection="column" marginBottom={1} paddingLeft={2}>

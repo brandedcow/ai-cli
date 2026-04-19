@@ -21,19 +21,6 @@ describe("ConfirmationItem", () => {
     expect(frame).toContain("Additional info");
   });
 
-  it("renders a declined action", () => {
-    const record: ConfirmationRecord = {
-      name: "test-tool",
-      input: { key: "value" },
-      action: "decline",
-    };
-
-    const { lastFrame } = render(React.createElement(ConfirmationItem, { record }));
-    const frame = lastFrame();
-
-    expect(frame).toContain("[DECLINED]");
-  });
-
   it("renders a discussed action", () => {
     const record: ConfirmationRecord = {
       name: "test-tool",

@@ -2,7 +2,7 @@ import React from "react";
 import Anthropic from "@anthropic-ai/sdk";
 import { render } from "ink";
 import { getClient } from "./client.js";
-import { BASE_SYSTEM_PROMPT, buildSystemPrompt, MAX_TOKENS, DEFAULT_MODEL } from "./config.js";
+import { BASE_SYSTEM_PROMPT, buildSystemPrompt, MAX_TOKENS, MAX_LOOP_ITERATIONS, DEFAULT_MODEL } from "./config.js";
 import { streamOllama, DEFAULT_OLLAMA_MODEL } from "./ollama.js";
 import { TOOLS, executeTool, toOllamaTools, type ToolStatus } from "./tools.js";
 import { App } from "./ui/App.js";
@@ -11,8 +11,7 @@ type Message = Anthropic.MessageParam;
 
 export type ToolConfirmAction =
   | { action: "allow"; text?: string }
-  | { action: "decline"; text?: string }
-  | { action: "discuss"; text?: string };
+  | { action: "discuss" };
 
 export async function streamResponse(
   messages: Message[],
@@ -60,8 +59,11 @@ async function streamAnthropicWithTools(
   let currentMessages = [...messages];
   let finalText = "";
   let finalThought = "";
+  let discussMsg: string | null = null;
+  let iterations = 0;
 
   for (;;) {
+    if (++iterations > MAX_LOOP_ITERATIONS) break;
     type Block =
       | { type: "text"; text: string }
       | { type: "thinking"; thinking: string; signature?: string }
@@ -110,6 +112,12 @@ async function streamAnthropicWithTools(
     }
 
     if (stopReason !== "tool_use") {
+      if (discussMsg) {
+        // Inject framing as a fresh user turn now that the LLM has responded to the tool_result
+        currentMessages = [...currentMessages, { role: "user", content: discussMsg }];
+        discussMsg = null;
+        continue;
+      }
       if (!onToken) process.stdout.write("\n");
       break;
     }
@@ -140,8 +148,9 @@ async function streamAnthropicWithTools(
     // Execute each tool, notify caller, collect results
     const toolResults: Array<Anthropic.Messages.ToolResultBlockParam> = [];
     const userTextBlocks: Array<Anthropic.Messages.TextBlockParam> = [];
-    let declined = false;
-    for (const block of blocks) {
+    let discussIdx = -1;
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i];
       if (block?.type === "tool_use") {
         const input = JSON.parse(block.inputJson || "{}") as Record<string, unknown>;
         const confirmed = onToolConfirm ? await onToolConfirm(block.name, input) : { action: "allow" as const };
@@ -151,7 +160,7 @@ async function streamAnthropicWithTools(
           ({ ok, result } = executeTool(block.name, input));
         } else {
           ok = false;
-          result = "[tool not executed]";
+          result = "[tool execution paused — user wants to discuss]";
         }
         const status = confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
         onToolCall?.(block.name, input, result, status);
@@ -161,17 +170,31 @@ async function streamAnthropicWithTools(
           content: result,
           is_error: confirmed.action !== "allow" || !ok,
         });
-        if (confirmed.text) {
-          userTextBlocks.push({ type: "text", text: `User: ${confirmed.text}` });
-        }
-        if (confirmed.action === "decline") {
-          declined = true;
+        if (confirmed.action === "discuss") {
+          discussMsg = `The user wants to discuss the proposed \`${block.name}\` tool call before deciding.`;
+          discussIdx = i;
           break;
+        }
+        if (confirmed.action === "allow" && confirmed.text) {
+          userTextBlocks.push({ type: "text", text: `User: ${confirmed.text}` });
         }
       }
     }
-
-    if (declined) break;
+    // Anthropic requires a tool_result for every tool_use block. Add placeholders for any
+    // tools that were skipped because an earlier tool triggered a "discuss" break.
+    if (discussIdx !== -1) {
+      for (let i = discussIdx + 1; i < blocks.length; i++) {
+        const block = blocks[i];
+        if (block?.type === "tool_use") {
+          toolResults.push({
+            type: "tool_result",
+            tool_use_id: block.id,
+            content: "[tool not executed — a prior tool is under discussion]",
+            is_error: true,
+          });
+        }
+      }
+    }
 
     const userContent: Array<Anthropic.Messages.ToolResultBlockParam | Anthropic.Messages.TextBlockParam> = [
       ...toolResults,
@@ -199,8 +222,11 @@ async function streamOllamaWithTools(
   let currentMessages = [...messages] as any[];
   let finalText = "";
   let finalThought = "";
+  let discussMsg: string | null = null;
+  let iterations = 0;
 
   for (;;) {
+    if (++iterations > MAX_LOOP_ITERATIONS) break;
     const { text, thinking, toolCalls } = await streamOllama(
       currentMessages,
       model,
@@ -212,7 +238,14 @@ async function streamOllamaWithTools(
     finalText += text;
     finalThought += thinking;
 
-    if (toolCalls.length === 0) break;
+    if (toolCalls.length === 0) {
+      if (discussMsg) {
+        currentMessages.push({ role: "user", content: discussMsg });
+        discussMsg = null;
+        continue;
+      }
+      break;
+    }
 
     // Add assistant's tool call to history
     currentMessages.push({
@@ -222,8 +255,9 @@ async function streamOllamaWithTools(
     });
 
     // Execute each tool and add results to history with ID
-    let declined = false;
-    for (const tc of toolCalls) {
+    let discussTcIdx = -1;
+    for (let i = 0; i < toolCalls.length; i++) {
+      const tc = toolCalls[i];
       const { name, arguments: args } = tc.function;
       const confirmed = onToolConfirm ? await onToolConfirm(name, args) : { action: "allow" as const };
       let ok: boolean;
@@ -232,7 +266,7 @@ async function streamOllamaWithTools(
         ({ ok, result } = executeTool(name, args));
       } else {
         ok = false;
-        result = "[tool not executed]";
+        result = "[tool execution paused — user wants to discuss]";
       }
       const status = confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
       onToolCall?.(name, args, result, status);
@@ -241,18 +275,26 @@ async function streamOllamaWithTools(
         tool_call_id: tc.id,
         content: result,
       });
-      if (confirmed.text) {
-        currentMessages.push({
-          role: "user",
-          content: `User: ${confirmed.text}`,
-        });
-      }
-      if (confirmed.action === "decline") {
-        declined = true;
+      if (confirmed.action === "discuss") {
+        discussMsg = `The user wants to discuss the proposed \`${name}\` tool call before deciding.`;
+        discussTcIdx = i;
         break;
       }
+      if (confirmed.action === "allow" && confirmed.text) {
+        currentMessages.push({ role: "user", content: `User: ${confirmed.text}` });
+      }
     }
-    if (declined) break;
+    // Add placeholder results for any tools skipped due to a "discuss" break.
+    if (discussTcIdx !== -1) {
+      for (let i = discussTcIdx + 1; i < toolCalls.length; i++) {
+        const tc = toolCalls[i];
+        currentMessages.push({
+          role: "tool",
+          tool_call_id: tc.id,
+          content: "[tool not executed — a prior tool is under discussion]",
+        });
+      }
+    }
   }
 
   return { text: finalText, thought: finalThought };
