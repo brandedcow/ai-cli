@@ -51,4 +51,19 @@ describe("InputBar", () => {
     );
     expect(lastFrame()).toContain("hello world");
   });
+
+  it("calls onSubmit when Enter is pressed", async () => {
+    const onSubmit = vi.fn();
+    const { stdin } = render(
+      React.createElement(InputBar, {
+        value: "test",
+        onChange: vi.fn(),
+        onSubmit,
+        isLoading: false,
+      })
+    );
+    stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSubmit).toHaveBeenCalledWith("test");
+  });
 });

@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import type { Key } from "ink";
-import type { ToolConfirmAction } from "../chat.js";
+import type { ToolConfirmAction } from "../../chat.js";
 
 export type PickerAction = "allow" | "discuss" | "decline";
 

@@ -6,7 +6,7 @@ import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { ActionBar } from "./ActionBar.js";
 import { ConfirmationItem, type ConfirmationRecord } from "./ConfirmationItem.js";
 import { SlashCommandMenu } from "./SlashCommandMenu.js";
-import { useSlashMenu } from "./useSlashMenu.js";
+import { useSlashMenu } from "./hooks/useSlashMenu.js";
 import { ALL_COMMANDS } from "./slashCommands.js";
 import { streamResponse, type ToolConfirmAction } from "../chat.js";
 

@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from "react";
-import { filterCommands, type SlashCommand } from "./slashCommands.js";
+import { filterCommands, type SlashCommand } from "../slashCommands.js";
 
 export interface SlashMenuState {
   isOpen: boolean;

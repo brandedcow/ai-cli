@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
 import { Box, useInput } from "ink";
-import { usePicker, PICKER_OPTIONS } from "../../ui/usePicker.js";
-import type { ToolConfirmAction } from "../../chat.js";
+import { usePicker, PICKER_OPTIONS } from "../../../ui/hooks/usePicker.js";
+import type { ToolConfirmAction } from "../../../chat.js";
 
 function makeHarness(onConfirm: (result: ToolConfirmAction) => void) {
   function Harness() {
