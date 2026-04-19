@@ -24,6 +24,8 @@ interface AppProps {
 export function App({ model, provider, system }: AppProps) {
   const { exit } = useApp();
   const [items, setItems] = useState<ConversationItem[]>([]);
+  const [clearKey, setClearKey] = useState(0);
+
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingThought, setStreamingThought] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -77,6 +79,31 @@ export function App({ model, provider, system }: AppProps) {
     [slashMenu],
   );
 
+  const onToolCall = useCallback(
+    (
+      name: string,
+      input: Record<string, unknown>,
+      result: string,
+      status: ToolStatus,
+    ) => {
+      setItems((prev) => [
+        ...prev,
+        { kind: "tool", data: { name, input, result, status } },
+      ]);
+      // Update history ref with tool interactions
+      const assistantCall: ChatMessage = {
+        role: "assistant",
+        content: `[tool_use: ${name}]`, // Minimal representation for context
+      };
+      const toolResult: ChatMessage = {
+        role: "assistant", // Using assistant/user roles as simple text for history
+        content: `[tool_result: ${name}] ${result}`,
+      };
+      messagesRef.current = [...messagesRef.current, assistantCall, toolResult];
+    },
+    [],
+  );
+
   const handleSlashCommand = useCallback(
     (commandName: string) => {
       switch (commandName) {
@@ -84,8 +111,21 @@ export function App({ model, provider, system }: AppProps) {
           exit();
           break;
         case "clear":
+          // Clear terminal immediately
+          console.clear();
+          process.stdout.write("\x1B[3J\x1B[H");
+
           messagesRef.current = [];
-          setItems([]);
+          setItems([
+            {
+              kind: "message",
+              data: {
+                role: "assistant",
+                content: "Conversation history cleared.",
+              },
+            },
+          ]);
+          setClearKey((k) => k + 1);
           break;
         case "help": {
           const msg: ChatMessage = {
@@ -165,11 +205,10 @@ export function App({ model, provider, system }: AppProps) {
       setStreamingThought("");
 
       const userMsg: ChatMessage = { role: "user", content: trimmed };
-      const newMessages = [...messagesRef.current, userMsg];
-      messagesRef.current = newMessages;
+      messagesRef.current = [...messagesRef.current, userMsg];
       setItems((prev) => [...prev, { kind: "message", data: userMsg }]);
 
-      const apiMessages = newMessages.map((m) => ({
+      const apiMessages = messagesRef.current.map((m) => ({
         role: m.role,
         content: m.content,
       }));
@@ -186,12 +225,7 @@ export function App({ model, provider, system }: AppProps) {
             setStreamingContent((prev) => prev + token);
           }
         },
-        (name, input, result, status) => {
-          setItems((prev) => [
-            ...prev,
-            { kind: "tool", data: { name, input, result, status } },
-          ]);
-        },
+        onToolCall,
         onToolConfirm,
       );
 
@@ -201,18 +235,18 @@ export function App({ model, provider, system }: AppProps) {
           content: reply,
           thought,
         };
-        messagesRef.current = [...newMessages, assistantMsg];
+        messagesRef.current = [...messagesRef.current, assistantMsg];
         setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
       }
       setStreamingContent("");
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, exit, onToolConfirm, handleSlashCommand],
+    [model, system, provider, exit, onToolConfirm, handleSlashCommand, onToolCall],
   );
 
   return (
-    <Box flexDirection="column">
+    <Box key={clearKey} flexDirection="column">
       <Static items={items}>
         {(item, i) =>
           item.kind === "message" ? (

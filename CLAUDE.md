@@ -67,9 +67,17 @@ Both provider paths share the same confirmation pattern:
 
 - `App.tsx` — root component; owns all state: `items` (completed conversation items), `streamingContent/Thought` (live stream), `pendingConfirm` (tool approval gate)
 - `messagesRef` — ref kept in sync with state so async streaming callbacks see current history without stale closures
-- `<Static>` wraps completed items so they never re-render; only the active streaming message and input bar update
-- Confirm routing: `file_manager` write → `FileWriteConfirmBar`; all other tools → `ConfirmBar`
+- `<Static>` wraps completed items (messages, tool calls, confirmations) so they never re-render; only the active streaming message and action bar update
+- `ActionBar.tsx` — switches between `FileWriteConfirmBar` (file_manager write ops), `ConfirmBar` (all other tool confirms), and `InputBar` (normal input)
 - `ConfirmBar.tsx` / `FileWriteConfirmBar.tsx` — resolve the pending `Promise` via `handleConfirm`
+- `ConfirmationItem.tsx` — renders completed confirm decisions into `<Static>` history
+
+### Slash command system
+
+- `slashCommands.ts` — defines `ALL_COMMANDS`: `/help`, `/clear`, `/model`, `/exit`
+- `useSlashMenu.ts` — hook managing menu open/close state, filtering, and selected index
+- `SlashCommandMenu.tsx` — rendered below `ActionBar` when menu is open; arrow keys + Tab/Enter to select
+- Typing `/` in `InputBar` opens the menu; `Escape` closes it; `Tab` completes; `Enter` executes
 
 ### Key constants (`src/config.ts`)
 
