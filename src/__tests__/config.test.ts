@@ -4,7 +4,7 @@ vi.mock("../tools/index.js", () => ({
   getToolsSummary: vi.fn().mockReturnValue("\n\nTOOLS_STUB"),
 }));
 
-const { DEFAULT_MODEL, BASE_SYSTEM_PROMPT, MAX_TOKENS, buildSystemPrompt } = await import("../config.js");
+const { DEFAULT_MODEL, BASE_SYSTEM_PROMPT, MAX_TOKENS, buildSystemPrompt } = await import("../core/config.js");
 
 describe("config constants", () => {
   it("DEFAULT_MODEL is a non-empty string", () => {

@@ -3,7 +3,7 @@ import React from "react";
 import { render } from "ink-testing-library";
 import { Box, useInput } from "ink";
 import { usePicker, PICKER_OPTIONS } from "../../../ui/hooks/usePicker.js";
-import type { ToolConfirmAction } from "../../../chat.js";
+import type { ToolConfirmAction } from "../../../core/chat.js";
 
 function makeHarness(onConfirm: (result: ToolConfirmAction) => void) {
   function Harness() {

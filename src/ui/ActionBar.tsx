@@ -1,4 +1,4 @@
-import type { ToolConfirmAction } from "../chat.js";
+import type { ToolConfirmAction } from "../core/chat.js";
 import { InputBar } from "./InputBar.js";
 import { ConfirmBar } from "./ConfirmBar.js";
 import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";

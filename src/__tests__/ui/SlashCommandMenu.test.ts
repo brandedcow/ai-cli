@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
 import { SlashCommandMenu } from "../../ui/SlashCommandMenu.js";
-import { ALL_COMMANDS } from "../../ui/slashCommands.js";
+import { ALL_COMMANDS } from "../../core/commands.js";
 
 describe("SlashCommandMenu", () => {
   it("renders a list of commands", () => {

@@ -1,9 +1,9 @@
 #!/usr/bin/env tsx
 import "dotenv/config";
 import { Command } from "commander";
-import { runChat, runAsk } from "./chat.js";
-import { initAiCliDir } from "./persona.js";
-import { initSkillsDir } from "./skills.js";
+import { runChat, runAsk } from "./core/chat.js";
+import { initAiCliDir } from "./core/persona.js";
+import { initSkillsDir } from "./core/skills.js";
 
 try {
   initAiCliDir();

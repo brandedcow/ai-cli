@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { getClient } from "../../client.js";
+import { getClient } from "../../core/client.js";
 import { TOOLS } from "../../tools/index.js";
-import { MAX_TOKENS, MAX_LOOP_ITERATIONS } from "../../config.js";
+import { MAX_TOKENS, MAX_LOOP_ITERATIONS } from "../../core/config.js";
 import { runToolCalls, type PendingToolCall } from "../../tools/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "../types.js";
 import type { ToolStatus } from "../../tools/index.js";

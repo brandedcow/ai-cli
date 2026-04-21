@@ -1,6 +1,6 @@
 import { streamOllama, type OllamaMessage } from "./api.js";
 import { toOllamaTools, TOOLS } from "../../tools/index.js";
-import { MAX_LOOP_ITERATIONS } from "../../config.js";
+import { MAX_LOOP_ITERATIONS } from "../../core/config.js";
 import { runToolCalls, type PendingToolCall } from "../../tools/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "../types.js";
 import type { ToolStatus } from "../../tools/index.js";

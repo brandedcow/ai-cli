@@ -1,4 +1,4 @@
-import { getToolsSummary } from "./tools/index.js";
+import { getToolsSummary } from "../tools/index.js";
 import type { Persona } from "./persona.js";
 
 export const DEFAULT_MODEL = "claude-opus-4-6";

@@ -28,7 +28,7 @@ describe("getClient — env var validation", () => {
 
   it("returns an Anthropic instance when key is set", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
-    const { getClient } = await import("../client.js");
+    const { getClient } = await import("../core/client.js");
     const client = getClient();
     expect(client).toBeDefined();
     expect((client as unknown as { _apiKey: string })._apiKey).toBe("test-key");
@@ -36,7 +36,7 @@ describe("getClient — env var validation", () => {
 
   it("passes apiKey to Anthropic constructor", async () => {
     process.env.ANTHROPIC_API_KEY = "my-secret";
-    const { getClient } = await import("../client.js");
+    const { getClient } = await import("../core/client.js");
     getClient();
     const Anthropic = vi.mocked((await import("@anthropic-ai/sdk")).default);
     expect(Anthropic).toHaveBeenCalledWith({ apiKey: "my-secret" });
@@ -44,14 +44,14 @@ describe("getClient — env var validation", () => {
 
   it("calls process.exit(1) when key is missing", async () => {
     delete process.env.ANTHROPIC_API_KEY;
-    const { getClient } = await import("../client.js");
+    const { getClient } = await import("../core/client.js");
     expect(() => getClient()).toThrow("process.exit(1)");
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
   it("logs error message when key is missing", async () => {
     delete process.env.ANTHROPIC_API_KEY;
-    const { getClient } = await import("../client.js");
+    const { getClient } = await import("../core/client.js");
     try { getClient(); } catch { /* expected */ }
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("ANTHROPIC_API_KEY"));
   });
@@ -66,7 +66,7 @@ describe("getClient — singleton caching", () => {
   it("returns the same instance on repeated calls (constructor called once)", async () => {
     vi.resetModules();
     process.env.ANTHROPIC_API_KEY = "cache-test";
-    const { getClient } = await import("../client.js");
+    const { getClient } = await import("../core/client.js");
     // Get the mock AFTER resetModules so we have the fresh instance
     const Anthropic = vi.mocked((await import("@anthropic-ai/sdk")).default);
     // Clear any call count accumulated during module initialization

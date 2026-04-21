@@ -2,7 +2,7 @@ import React from "react";
 import { Box, Text, useInput } from "ink";
 import { readFileSync } from "fs";
 import { diffLines } from "diff";
-import type { ToolConfirmAction } from "../chat.js";
+import type { ToolConfirmAction } from "../core/chat.js";
 import { usePicker, PICKER_OPTIONS } from "./hooks/usePicker.js";
 import { PickerUI } from "./PickerUI.js";
 

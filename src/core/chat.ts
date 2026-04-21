@@ -1,13 +1,13 @@
 import React from "react";
 import { render } from "ink";
 import { BASE_SYSTEM_PROMPT, buildSystemPrompt, DEFAULT_MODEL } from "./config.js";
-import { DEFAULT_OLLAMA_MODEL } from "./providers/ollama/api.js";
-import { type ToolStatus } from "./tools/index.js";
-import { App } from "./ui/App.js";
-import { getProvider } from "./providers/index.js";
+import { DEFAULT_OLLAMA_MODEL } from "../providers/ollama/api.js";
+import { type ToolStatus } from "../tools/index.js";
+import { App } from "../ui/App.js";
+import { getProvider } from "../providers/index.js";
 import { loadPersona, type Persona } from "./persona.js";
 
-export type { ToolConfirmAction } from "./providers/types.js";
+export type { ToolConfirmAction } from "../providers/types.js";
 export type { Persona } from "./persona.js";
 export { loadPersona, listPersonas, initAiCliDir, AI_CLI_DIR, PERSONAS_DIR } from "./persona.js";
 
@@ -26,8 +26,7 @@ export async function streamResponse(
   onToolConfirm?: (
     name: string,
     input: Record<string, unknown>
-  ) => Promise<import("./providers/types.js").ToolConfirmAction>,
-  persona?: Persona
+  ) => Promise<import("../providers/types.js").ToolConfirmAction>,  persona?: Persona
 ): Promise<{ text: string; thought: string }> {
   const finalSystem = buildSystemPrompt(system, persona);
   return getProvider(provider).stream(

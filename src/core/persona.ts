@@ -2,7 +2,7 @@ import { readFileSync, unlinkSync, mkdirSync, existsSync, readdirSync, renameSyn
 import { join } from "path";
 import { homedir } from "os";
 import { parse } from "yaml";
-import { writeAtomicSync } from "./utils/fs.js";
+import { writeAtomicSync } from "../utils/fs.js";
 
 export const AI_CLI_DIR = join(homedir(), ".ai-cli");
 export const PERSONAS_DIR = join(AI_CLI_DIR, "personas");

@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
 import { App } from "../../ui/App.js";
-import { streamResponse, streamInterview } from "../../chat.js";
-import { saveInterviewPersona, extractPersonaFromLLMOutput } from "../../persona.js";
+import { streamResponse, streamInterview } from "../../core/chat.js";
+import { saveInterviewPersona, extractPersonaFromLLMOutput } from "../../core/persona.js";
 
 // Mock the chat module
-vi.mock("../../chat.js", () => ({
+vi.mock("../../core/chat.js", () => ({
   streamResponse: vi.fn(),
   streamInterview: vi.fn(),
   loadPersona: vi.fn((name: string) => ({ name, prompt: `prompt for ${name}`, description: `desc for ${name}` })),
@@ -14,7 +14,7 @@ vi.mock("../../chat.js", () => ({
 }));
 
 // Mock persona helpers
-vi.mock("../../persona.js", () => ({
+vi.mock("../../core/persona.js", () => ({
   createPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
   removePersona: vi.fn(),
   getPersonaFilePath: vi.fn((name: string) => `/mock/personas/${name}.yml`),
@@ -22,6 +22,17 @@ vi.mock("../../persona.js", () => ({
   extractPersonaFromLLMOutput: vi.fn(),
   PERSONA_INTERVIEW_SYSTEM_PROMPT: "mock interview prompt",
   AI_CLI_DIR: "/mock/dir",
+}));
+
+// Mock skills helpers
+vi.mock("../../core/skills.js", () => ({
+  loadSkill: vi.fn(),
+  listSkills: vi.fn().mockReturnValue([]),
+  removeSkill: vi.fn(),
+  getSkillFilePath: vi.fn(),
+  saveSkill: vi.fn(),
+  generateSkillStarter: vi.fn(),
+  readSkillRaw: vi.fn(),
 }));
 
 // Mock process.stdout.write and console.clear
