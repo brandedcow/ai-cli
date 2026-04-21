@@ -10,9 +10,11 @@ import { PersonaMenu } from "./PersonaMenu.js";
 import { useSlashMenu } from "./hooks/useSlashMenu.js";
 import { usePersonaMenu } from "./hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "./hooks/usePersonaSubcommandMenu.js";
+import { useSkillMenu } from "./hooks/useSkillMenu.js";
 import { ALL_COMMANDS } from "./slashCommands.js";
 import { streamResponse, streamInterview, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../chat.js";
 import { createPersona, removePersona, getPersonaFilePath, saveInterviewPersona, extractPersonaFromLLMOutput, PERSONA_INTERVIEW_SYSTEM_PROMPT } from "../persona.js";
+import { loadSkill, listSkills, removeSkill, getSkillFilePath, saveSkill, generateSkillStarter, readSkillRaw, type Skill } from "../skills.js";
 import { getToolsDisplay } from "../tools.js";
 import type { ToolStatus } from "../tools.js";
 
@@ -57,7 +59,38 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
   // Keep a ref in sync so the async callback always sees current messages
   const messagesRef = useRef<ChatMessage[]>([]);
 
-  const slashMenu = useSlashMenu(inputValue);
+  const [skillItems, setSkillItems] = useState<{ name: string; description?: string }[]>(() =>
+    listSkills().map((name) => {
+      try {
+        const s = loadSkill(name);
+        return { name, description: s.description };
+      } catch {
+        return { name };
+      }
+    })
+  );
+
+  const refreshSkills = useCallback(() => {
+    setSkillItems(
+      listSkills().map((name) => {
+        try {
+          const s = loadSkill(name);
+          return { name, description: s.description };
+        } catch {
+          return { name };
+        }
+      })
+    );
+  }, []);
+
+  const availableSkills = useMemo(() => skillItems, [skillItems]);
+
+  const skillCommands = useMemo(
+    () => availableSkills.map((s) => ({ name: s.name, description: s.description ?? "skill" })),
+    [availableSkills]
+  );
+
+  const slashMenu = useSlashMenu(inputValue, skillCommands);
   const personaSubMenu = usePersonaSubcommandMenu(inputValue);
 
   const [personaItems] = useState(() =>
@@ -72,6 +105,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
   );
   const availablePersonas = useMemo(() => personaItems, [personaItems]);
   const personaMenu = usePersonaMenu(inputValue, availablePersonas);
+  const skillMenu = useSkillMenu(inputValue, availableSkills);
 
   const onToolConfirm = useCallback(
     (
@@ -190,6 +224,107 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       setIsLoading(false);
     },
     [model, provider],
+  );
+
+  const runSkillGeneration = useCallback(
+    async (name: string) => {
+      const systemPrompt = `You are a skill prompt generator for an AI CLI tool. Given a skill name, output ONLY a concise prompt body (3–6 sentences) that will be prepended to the user's next message. The prompt should give the AI specific instructions for that task. Output nothing else — no markdown headers, no frontmatter, no explanation.`;
+      let body = "";
+      try {
+        const { text } = await streamInterview(
+          [{ role: "user", content: `Generate a skill prompt body for a skill named: ${name}` }],
+          model,
+          systemPrompt,
+          provider,
+          (token, isThinking) => {
+            if (!isThinking) setStreamingContent((prev) => prev + token);
+          },
+        );
+        body = text.trim();
+      } catch {
+        body = generateSkillStarter(name).split("---\n\n")[1]?.trim() ?? "";
+      }
+
+      if (!body) {
+        body = generateSkillStarter(name).split("---\n\n")[1]?.trim() ?? `You are an expert. Apply your ${name} expertise to the user's request.`;
+      }
+
+      const firstLine = body.split("\n")[0] ?? `${name} skill.`;
+      const content = `---\nname: ${name}\ndescription: >\n  ${firstLine}\n---\n\n${body}\n`;
+
+      try {
+        saveSkill(name, content);
+        refreshSkills();
+        const filePath = getSkillFilePath(name);
+        setItems((prev) => [
+          ...prev,
+          {
+            kind: "message",
+            data: {
+              role: "assistant",
+              content: `Skill "${name}" created at ${filePath}\nInvoke with /${name}`,
+            },
+          },
+        ]);
+      } catch (err) {
+        setItems((prev) => [
+          ...prev,
+          {
+            kind: "message",
+            data: {
+              role: "assistant",
+              content: `Failed to save skill: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          },
+        ]);
+      }
+
+      setStreamingContent("");
+      setStreamingThought("");
+      setIsLoading(false);
+    },
+    [model, provider, refreshSkills],
+  );
+
+  const runSkillExecution = useCallback(
+    async (skill: Skill, args: string) => {
+      const effectiveContent = args ? `${skill.prompt}\n\n${args}` : skill.prompt;
+
+      const displayMsg: ChatMessage = { role: "user", content: `/${skill.name}${args ? ` ${args}` : ""}` };
+      setItems((prev) => [...prev, { kind: "message", data: displayMsg }]);
+
+      const userMsg: ChatMessage = { role: "user", content: effectiveContent };
+      messagesRef.current = [...messagesRef.current, userMsg];
+
+      const apiMessages = messagesRef.current.map((m) => ({ role: m.role, content: m.content }));
+
+      const { text: reply, thought } = await streamResponse(
+        apiMessages,
+        model,
+        system,
+        provider,
+        (token, isThinking) => {
+          if (isThinking) {
+            setStreamingThought((prev) => prev + token);
+          } else {
+            setStreamingContent((prev) => prev + token);
+          }
+        },
+        onToolCall,
+        onToolConfirm,
+        persona,
+      );
+
+      if (reply) {
+        const assistantMsg: ChatMessage = { role: "assistant", content: reply, thought };
+        messagesRef.current = [...messagesRef.current, assistantMsg];
+        setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+      }
+      setStreamingContent("");
+      setStreamingThought("");
+      setIsLoading(false);
+    },
+    [model, system, provider, persona, onToolCall, onToolConfirm],
   );
 
   const handleSlashCommand = useCallback(
@@ -343,11 +478,112 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           }
           break;
         }
-        default:
+        case "skill": {
+          const parts = args.trim().split(/\s+/);
+          const sub = parts[0]?.toLowerCase();
+          const name = parts.slice(1).join(" ").trim();
+
+          if (sub === "add") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /skill add <name>" } }]);
+              break;
+            }
+            setItems((prev) => [
+              ...prev,
+              { kind: "message", data: { role: "assistant", content: `Generating skill "${name}"...` } },
+            ]);
+            setIsLoading(true);
+            setStreamingContent("");
+            setStreamingThought("");
+            void runSkillGeneration(name);
+          } else if (sub === "list" || !sub) {
+            const names = listSkills();
+            if (names.length === 0) {
+              setItems((prev) => [
+                ...prev,
+                { kind: "message", data: { role: "assistant", content: `No skills found in ~/.ai-cli/skills/\n\nCreate one with: /skill add <name>` } },
+              ]);
+            } else {
+              const lines = names.map((n) => {
+                try {
+                  const s = loadSkill(n);
+                  const desc = s.description ?? s.prompt.split(".")[0];
+                  return `  ${n}${desc ? ` — ${desc}` : ""}`;
+                } catch {
+                  return `  ${n}`;
+                }
+              });
+              setItems((prev) => [
+                ...prev,
+                {
+                  kind: "message",
+                  data: {
+                    role: "assistant",
+                    content: `Available skills:\n${lines.join("\n")}\n\nInvoke with /<name> [args] or manage with /skill add|edit|remove <name>`,
+                  },
+                },
+              ]);
+            }
+          } else if (sub === "edit") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /skill edit <name>" } }]);
+              break;
+            }
+            try {
+              const filepath = getSkillFilePath(name);
+              const raw = readSkillRaw(name);
+              setItems((prev) => [
+                ...prev,
+                {
+                  kind: "message",
+                  data: {
+                    role: "assistant",
+                    content: `Skill file for "${name}" (${filepath}):\n\n${raw}`,
+                  },
+                },
+              ]);
+            } catch (err) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+            }
+          } else if (sub === "remove") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /skill remove <name>" } }]);
+              break;
+            }
+            try {
+              removeSkill(name);
+              refreshSkills();
+              setItems((prev) => [
+                ...prev,
+                { kind: "message", data: { role: "assistant", content: `Skill "${name}" removed.` } },
+              ]);
+            } catch (err) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+            }
+          } else {
+            setItems((prev) => [
+              ...prev,
+              { kind: "message", data: { role: "assistant", content: "Usage: /skill add|list|edit|remove [name]" } },
+            ]);
+          }
           break;
+        }
+        default: {
+          // Check if commandName matches a user-defined skill — execute immediately
+          try {
+            const skill = loadSkill(commandName);
+            setIsLoading(true);
+            setStreamingContent("");
+            setStreamingThought("");
+            void runSkillExecution(skill, args);
+          } catch {
+            // Unknown command — silently ignore (no error spam for mistyped commands)
+          }
+          break;
+        }
       }
     },
-    [exit, model, provider, persona, runInterviewTurn],
+    [exit, persona, runInterviewTurn, runSkillGeneration, runSkillExecution, refreshSkills],
   );
 
   useInput(
@@ -439,6 +675,38 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
     { isActive: personaMenu.isOpen },
   );
 
+  useInput(
+    (char, key) => {
+      if (key.upArrow) {
+        skillMenu.moveUp();
+      } else if (key.downArrow) {
+        skillMenu.moveDown(skillMenu.filteredItems.length);
+      } else if (key.escape) {
+        skillMenu.close();
+      } else if (key.tab) {
+        const name = skillMenu.getSelectedName();
+        const subMatch = inputValue.match(/^\/skill\s+(edit|remove)\s/i);
+        const sub = subMatch?.[1]?.toLowerCase() ?? "edit";
+        if (name) {
+          setInputValue(`/skill ${sub} ${name}`);
+        }
+      } else if (key.return) {
+        const name = skillMenu.getSelectedName();
+        if (name) {
+          const subMatch = inputValue.match(/^\/skill\s+(edit|remove)\s/i);
+          const sub = subMatch?.[1]?.toLowerCase() ?? "edit";
+          handleSlashCommand("skill", `${sub} ${name}`);
+          setInputValue("");
+        }
+      } else if (key.backspace || key.delete) {
+        setInputValue((v) => v.slice(0, -1));
+      } else if (char) {
+        setInputValue((v) => v + char);
+      }
+    },
+    { isActive: skillMenu.isOpen },
+  );
+
   const handleSubmit = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
@@ -494,9 +762,12 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       setStreamingContent("");
       setStreamingThought("");
 
+      // Display what the user typed
+      const displayMsg: ChatMessage = { role: "user", content: trimmed };
+      setItems((prev) => [...prev, { kind: "message", data: displayMsg }]);
+
       const userMsg: ChatMessage = { role: "user", content: trimmed };
       messagesRef.current = [...messagesRef.current, userMsg];
-      setItems((prev) => [...prev, { kind: "message", data: userMsg }]);
 
       const apiMessages = messagesRef.current.map((m) => ({
         role: m.role,
@@ -562,7 +833,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         onChange={handleChange}
         onSubmit={handleSubmit}
         isLoading={isLoading}
-        suppressTextInput={slashMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen}
+        suppressTextInput={slashMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen || skillMenu.isOpen}
       />
       {slashMenu.isOpen ? (
         <SlashCommandMenu
@@ -578,6 +849,11 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         <PersonaMenu
           items={personaMenu.filteredItems}
           selectedIndex={personaMenu.selectedIndex}
+        />
+      ) : skillMenu.isOpen ? (
+        <PersonaMenu
+          items={skillMenu.filteredItems}
+          selectedIndex={skillMenu.selectedIndex}
         />
       ) : personaCreation ? (
         <InterviewModeBar name={personaCreation.name} />

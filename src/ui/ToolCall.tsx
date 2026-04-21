@@ -8,37 +8,55 @@ export type ToolCallRecord = {
   status?: ToolStatus;
 };
 
+function truncate(str: string, max: number): string {
+  if (str.length <= max) return str;
+  return str.slice(0, max) + "…";
+}
+
 export function getCommandLabel(name: string, input: Record<string, unknown>): string {
+  let label = "";
   switch (name) {
     case "shell_exec":
-      return String(input.command ?? "");
+      label = String(input.command ?? "");
+      break;
     case "file_manager":
-      return `${input.operation} ${input.path}${input.destination ? " → " + input.destination : ""}`;
+      label = `${input.operation} ${input.path}${input.destination ? " → " + input.destination : ""}`;
+      break;
     case "proc_monitor":
-      return `${input.action ?? "list"}${input.pid ? " pid=" + input.pid : ""}`;
+      label = `${input.action ?? "list"}${input.pid ? " pid=" + input.pid : ""}`;
+      break;
     case "net_tool":
-      return `${input.operation} ${input.target ?? ""}`.trim();
+      label = `${input.operation} ${input.target ?? ""}`.trim();
+      break;
     case "svc_control":
-      return `${input.action} ${input.service ?? ""}`.trim();
+      label = `${input.action} ${input.service ?? ""}`.trim();
+      break;
     case "pkg_manager":
-      return `${input.action} ${input.packages ?? ""}`.trim();
+      label = `${input.action} ${input.packages ?? ""}`.trim();
+      break;
     case "perm_admin":
-      return `${input.action} ${input.path ?? ""}`.trim();
+      label = `${input.action} ${input.path ?? ""}`.trim();
+      break;
     case "cron_manager":
-      return `${input.action}${input.job_id ? " " + input.job_id : ""}`;
+      label = `${input.action}${input.job_id ? " " + input.job_id : ""}`;
+      break;
     case "log_streamer":
-      return `${input.source ?? ""}${input.lines ? " -n " + input.lines : ""}`;
+      label = `${input.source ?? ""}${input.lines ? " -n " + input.lines : ""}`;
+      break;
     case "sys_telemetry":
-      return String(input.metric ?? name);
+      label = String(input.metric ?? name);
+      break;
     default:
-      return JSON.stringify(input);
+      label = JSON.stringify(input);
   }
+  return truncate(label, 100);
 }
 
 export function ToolCall({ record }: { record: ToolCallRecord }) {
   const commandLabel = getCommandLabel(record.name, record.input);
   const statusIcon = record.status === "success" ? "🟢" : record.status === "denied" ? "❌" : record.status === "error" ? "🔴" : "⚙";
-  const outputLines = record.result.split("\n");
+  const result = truncate(record.result, 200);
+  const outputLines = result.split("\n");
 
   return (
     <Box flexDirection="column" marginBottom={1} paddingLeft={2}>

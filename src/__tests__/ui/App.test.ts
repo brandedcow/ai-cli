@@ -21,6 +21,7 @@ vi.mock("../../persona.js", () => ({
   saveInterviewPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
   extractPersonaFromLLMOutput: vi.fn(),
   PERSONA_INTERVIEW_SYSTEM_PROMPT: "mock interview prompt",
+  AI_CLI_DIR: "/mock/dir",
 }));
 
 // Mock process.stdout.write and console.clear

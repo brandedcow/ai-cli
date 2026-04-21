@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from "react";
-import { filterCommands, type SlashCommand } from "../slashCommands.js";
+import { ALL_COMMANDS, type SlashCommand } from "../slashCommands.js";
 
 export interface SlashMenuState {
   isOpen: boolean;
@@ -12,15 +12,22 @@ export interface SlashMenuState {
   getSelectedCommand: () => SlashCommand | null;
 }
 
-export function useSlashMenu(inputValue: string): SlashMenuState {
+export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] = []): SlashMenuState {
   const [_isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const filteredCommands = useMemo(() => {
     if (!inputValue.startsWith("/")) return [];
-    const query = inputValue.slice(1);
-    return filterCommands(query);
-  }, [inputValue]);
+    const query = inputValue.slice(1).toLowerCase();
+    // Built-ins take precedence; extras fill in non-colliding names
+    const builtInNames = new Set(ALL_COMMANDS.map((c) => c.name));
+    const merged = [
+      ...ALL_COMMANDS,
+      ...extraCommands.filter((c) => !builtInNames.has(c.name)),
+    ];
+    if (!query) return merged;
+    return merged.filter((c) => c.name.startsWith(query));
+  }, [inputValue, extraCommands]);
 
   const isOpen = _isOpen && filteredCommands.length > 0;
 

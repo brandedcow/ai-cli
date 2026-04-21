@@ -6,8 +6,8 @@ import { ConfirmationItem, ConfirmationRecord } from "../../ui/ConfirmationItem.
 describe("ConfirmationItem", () => {
   it("renders an allowed action", () => {
     const record: ConfirmationRecord = {
-      name: "test-tool",
-      input: { key: "value" },
+      name: "shell_exec",
+      input: { command: "test-tool", key: "value" },
       action: "allow",
       text: "Additional info",
     };
@@ -16,7 +16,6 @@ describe("ConfirmationItem", () => {
     const frame = lastFrame();
 
     expect(frame).toContain("test-tool");
-    expect(frame).toContain('{"key":"value"}');
     expect(frame).toContain("[ALLOWED]");
     expect(frame).toContain("Additional info");
   });
@@ -36,8 +35,8 @@ describe("ConfirmationItem", () => {
 
   it("truncates long input", () => {
     const record: ConfirmationRecord = {
-      name: "test-tool",
-      input: { long: "a".repeat(100) },
+      name: "shell_exec",
+      input: { command: "a".repeat(500) },
       action: "allow",
     };
 
@@ -45,6 +44,7 @@ describe("ConfirmationItem", () => {
     const frame = lastFrame();
 
     expect(frame).toContain("…");
-    expect(frame.length).toBeLessThan(200); // Should be reasonably short
+    expect(frame).toBeDefined();
+    expect(frame!.length).toBeLessThan(200); // Should be reasonably short
   });
 });

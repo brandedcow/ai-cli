@@ -1,7 +1,8 @@
-import { readFileSync, writeFileSync, unlinkSync, mkdirSync, existsSync, readdirSync, renameSync } from "fs";
+import { readFileSync, unlinkSync, mkdirSync, existsSync, readdirSync, renameSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import { parse } from "yaml";
+import { writeAtomicSync } from "./utils/fs.js";
 
 export const AI_CLI_DIR = join(homedir(), ".ai-cli");
 export const PERSONAS_DIR = join(AI_CLI_DIR, "personas");
@@ -15,24 +16,11 @@ export interface Persona {
 
 /** Ensure ~/.ai-cli and subdirectories exist. Call once at startup. */
 export function initAiCliDir(): void {
-  mkdirSync(PERSONAS_DIR, { recursive: true });
-  mkdirSync(PERSONAS_HISTORY_DIR, { recursive: true });
-}
-
-/**
- * Write content to a temporary file then rename to the target path for atomicity.
- * This prevents data loss if the process crashes during a write.
- */
-function writeAtomicSync(filepath: string, content: string): void {
-  const tmpPath = `${filepath}.tmp`;
   try {
-    writeFileSync(tmpPath, content, "utf-8");
-    renameSync(tmpPath, filepath);
+    mkdirSync(PERSONAS_DIR, { recursive: true });
+    mkdirSync(PERSONAS_HISTORY_DIR, { recursive: true });
   } catch (err) {
-    if (existsSync(tmpPath)) {
-      try { unlinkSync(tmpPath); } catch { /* ignore cleanup errors */ }
-    }
-    throw err;
+    throw new Error(`Cannot create configuration directory at ${AI_CLI_DIR}. Please check folder permissions.`);
   }
 }
 

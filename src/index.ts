@@ -3,8 +3,15 @@ import "dotenv/config";
 import { Command } from "commander";
 import { runChat, runAsk } from "./chat.js";
 import { initAiCliDir } from "./persona.js";
+import { initSkillsDir } from "./skills.js";
 
-initAiCliDir();
+try {
+  initAiCliDir();
+  initSkillsDir();
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
 
 const program = new Command();
 

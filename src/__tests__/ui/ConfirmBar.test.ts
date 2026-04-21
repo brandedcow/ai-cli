@@ -12,7 +12,7 @@ describe("ConfirmBar", () => {
         onConfirm: vi.fn(),
       })
     );
-    expect(lastFrame()).toContain("shell_exec");
+    expect(lastFrame()).toContain("ls");
     expect(lastFrame()).toContain("Allow");
     expect(lastFrame()).toContain("Discuss");
   });
@@ -38,7 +38,7 @@ describe("ConfirmBar", () => {
     const { lastFrame } = render(
       React.createElement(ConfirmBar, {
         name: "shell_exec",
-        input: { cmd: "z".repeat(200) },
+        input: { command: "z".repeat(500) },
         onConfirm: vi.fn(),
       })
     );

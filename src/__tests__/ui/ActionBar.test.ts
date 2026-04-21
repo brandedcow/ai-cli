@@ -40,7 +40,7 @@ describe("ActionBar", () => {
       },
     };
     const { lastFrame } = render(React.createElement(ActionBar, props));
-    expect(lastFrame()).toContain("shell_exec");
+    expect(lastFrame()).toContain("ls");
     expect(lastFrame()).toContain("Allow");
   });
 

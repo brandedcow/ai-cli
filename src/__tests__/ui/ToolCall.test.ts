@@ -11,7 +11,7 @@ describe("ToolCall", () => {
       })
     );
     expect(lastFrame()).toContain("🟢");
-    expect(lastFrame()).toContain("shell_exec");
+    expect(lastFrame()).toContain("ls");
   });
 
   it("shows ❌ for denied", () => {
@@ -44,7 +44,7 @@ describe("ToolCall", () => {
   it("truncates long input at 100 chars", () => {
     const { lastFrame } = render(
       React.createElement(ToolCall, {
-        record: { name: "shell_exec", input: { data: "x".repeat(200) }, result: "ok", status: "success" },
+        record: { name: "shell_exec", input: { command: "x".repeat(500) }, result: "ok", status: "success" },
       })
     );
     expect(lastFrame()).toContain("…");

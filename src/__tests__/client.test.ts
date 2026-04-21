@@ -38,7 +38,7 @@ describe("getClient — env var validation", () => {
     process.env.ANTHROPIC_API_KEY = "my-secret";
     const { getClient } = await import("../client.js");
     getClient();
-    const Anthropic = (await import("@anthropic-ai/sdk")).default as ReturnType<typeof vi.fn>;
+    const Anthropic = vi.mocked((await import("@anthropic-ai/sdk")).default);
     expect(Anthropic).toHaveBeenCalledWith({ apiKey: "my-secret" });
   });
 
@@ -68,7 +68,7 @@ describe("getClient — singleton caching", () => {
     process.env.ANTHROPIC_API_KEY = "cache-test";
     const { getClient } = await import("../client.js");
     // Get the mock AFTER resetModules so we have the fresh instance
-    const Anthropic = (await import("@anthropic-ai/sdk")).default as ReturnType<typeof vi.fn>;
+    const Anthropic = vi.mocked((await import("@anthropic-ai/sdk")).default);
     // Clear any call count accumulated during module initialization
     Anthropic.mockClear();
     const first = getClient();

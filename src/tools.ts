@@ -1,7 +1,9 @@
 import { execSync } from "child_process";
-import { readFileSync, writeFileSync, unlinkSync, readdirSync, copyFileSync, renameSync, statSync } from "fs";
+import { readFileSync, unlinkSync, readdirSync, cpSync, renameSync, statSync, existsSync } from "fs";
 import { platform } from "os";
 import type Anthropic from "@anthropic-ai/sdk";
+import { writeAtomicSync } from "./utils/fs.js";
+import { isSafePath } from "./utils/paths.js";
 
 export type Tool = Anthropic.Tool;
 
@@ -237,25 +239,38 @@ function handleFileManager(input: Input): string {
     case "read":
       return readFileSync(path, "utf8");
     case "write": {
+      if (!isSafePath(path)) {
+        return `Permission denied: path "${path}" is outside the current working directory. Ask the user for permission to proceed or use a shell command.`;
+      }
       const content = (input.content as string) ?? "";
-      writeFileSync(path, content, "utf8");
+      writeAtomicSync(path, content);
       return `Written ${content.length} bytes to ${path}`;
     }
-    case "delete":
+    case "delete": {
+      if (!isSafePath(path)) {
+        return `Permission denied: path "${path}" is outside the current working directory. Ask the user for permission to proceed or use a shell command.`;
+      }
       unlinkSync(path);
       return `Deleted ${path}`;
+    }
     case "list": {
       const entries = readdirSync(path, { withFileTypes: true });
       return entries.map((e) => `${e.isDirectory() ? "d" : "-"} ${e.name}`).join("\n") || "(empty)";
     }
     case "move": {
       const dest = input.destination as string;
+      if (!isSafePath(path) || !isSafePath(dest)) {
+        return `Permission denied: path or destination is outside the current working directory. Ask the user for permission to proceed or use a shell command.`;
+      }
       renameSync(path, dest);
       return `Moved ${path} → ${dest}`;
     }
     case "copy": {
       const dest = input.destination as string;
-      copyFileSync(path, dest);
+      if (!isSafePath(path) || !isSafePath(dest)) {
+        return `Permission denied: path or destination is outside the current working directory. Ask the user for permission to proceed or use a shell command.`;
+      }
+      cpSync(path, dest, { recursive: true });
       return `Copied ${path} → ${dest}`;
     }
     default:
