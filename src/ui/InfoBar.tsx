@@ -4,9 +4,10 @@ import { Box, Text } from "ink";
 interface InfoBarProps {
   model: string;
   provider: string;
+  persona?: string;
 }
 
-export function InfoBar({ model, provider }: InfoBarProps) {
+export function InfoBar({ model, provider, persona }: InfoBarProps) {
   return (
     <Box borderStyle="single" borderColor="gray" paddingX={1} marginBottom={1}>
       <Text bold color="cyan">ai-cli</Text>
@@ -14,6 +15,12 @@ export function InfoBar({ model, provider }: InfoBarProps) {
       <Text color="white">{model}</Text>
       <Text color="gray"> │ </Text>
       <Text color={provider === "ollama" ? "yellow" : "green"}>{provider}</Text>
+      {persona && (
+        <>
+          <Text color="gray"> │ </Text>
+          <Text color="magenta">{persona}</Text>
+        </>
+      )}
     </Box>
   );
 }

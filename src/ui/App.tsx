@@ -582,7 +582,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       ) : personaCreation ? (
         <InterviewModeBar name={personaCreation.name} />
       ) : (
-        <InfoBar model={model} provider={provider} />
+        <InfoBar model={model} provider={provider} persona={persona?.name} />
       )}
     </Box>
   );
