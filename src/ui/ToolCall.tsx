@@ -1,5 +1,5 @@
 import { Box, Text } from "ink";
-import { type ToolStatus } from "../tools.js";
+import { type ToolStatus } from "../tools/index.js";
 
 export type ToolCallRecord = {
   name: string;

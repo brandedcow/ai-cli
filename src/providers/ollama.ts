@@ -1,9 +1,9 @@
 import { streamOllama, type OllamaMessage } from "../ollama.js";
-import { toOllamaTools, TOOLS } from "../tools.js";
+import { toOllamaTools, TOOLS } from "../tools/index.js";
 import { MAX_LOOP_ITERATIONS } from "../config.js";
-import { runToolCalls, type PendingToolCall } from "./toolRunner.js";
+import { runToolCalls, type PendingToolCall } from "../tools/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "./types.js";
-import type { ToolStatus } from "../tools.js";
+import type { ToolStatus } from "../tools/index.js";
 
 export class OllamaProvider implements Provider {
   async stream(

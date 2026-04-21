@@ -1,4 +1,4 @@
-import type { ToolStatus } from "../tools.js";
+import type { ToolStatus } from "../tools/index.js";
 
 export type ToolConfirmAction =
   | { action: "allow"; text?: string }

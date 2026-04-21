@@ -15,8 +15,8 @@ import { ALL_COMMANDS } from "./slashCommands.js";
 import { streamResponse, streamInterview, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../chat.js";
 import { createPersona, removePersona, getPersonaFilePath, saveInterviewPersona, extractPersonaFromLLMOutput, PERSONA_INTERVIEW_SYSTEM_PROMPT } from "../persona.js";
 import { loadSkill, listSkills, removeSkill, getSkillFilePath, saveSkill, generateSkillStarter, readSkillRaw, type Skill } from "../skills.js";
-import { getToolsDisplay } from "../tools.js";
-import type { ToolStatus } from "../tools.js";
+import { getToolsDisplay } from "../tools/index.js";
+import type { ToolStatus } from "../tools/index.js";
 
 type ConversationItem =
   | { kind: "message"; data: ChatMessage }

@@ -1,5 +1,5 @@
-import { executeTool, type ToolStatus } from "../tools.js";
-import type { ToolConfirmAction } from "./types.js";
+import { executeTool, type ToolStatus } from "./index.js";
+import type { ToolConfirmAction } from "../providers/types.js";
 
 export interface PendingToolCall {
   id: string;

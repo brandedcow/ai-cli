@@ -1,10 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getClient } from "../client.js";
-import { TOOLS } from "../tools.js";
+import { TOOLS } from "../tools/index.js";
 import { MAX_TOKENS, MAX_LOOP_ITERATIONS } from "../config.js";
-import { runToolCalls, type PendingToolCall } from "./toolRunner.js";
+import { runToolCalls, type PendingToolCall } from "../tools/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "./types.js";
-import type { ToolStatus } from "../tools.js";
+import type { ToolStatus } from "../tools/index.js";
 
 type Block =
   | { type: "text"; text: string }
@@ -79,11 +79,6 @@ export class AnthropicProvider implements Provider {
       }
 
       if (stopReason !== "tool_use") {
-        if (discussMsg) {
-          currentMessages = [...currentMessages, { role: "user", content: discussMsg }];
-          discussMsg = null;
-          continue;
-        }
         if (!onToken) process.stdout.write("\n");
         break;
       }
@@ -125,6 +120,10 @@ export class AnthropicProvider implements Provider {
         onToolConfirm
       );
       discussMsg = msg;
+
+      if (discussMsg) {
+        break;
+      }
 
       const toolResults: Anthropic.Messages.ToolResultBlockParam[] = results.map((r) => ({
         type: "tool_result",

@@ -1,4 +1,4 @@
-import type { OllamaTool } from "./tools.js";
+import type { OllamaTool } from "./tools/index.js";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 export const DEFAULT_OLLAMA_MODEL = "gemma4:26b";

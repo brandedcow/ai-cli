@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { ToolStatus } from "../tools.js";
+import type { ToolStatus } from "../tools/index.js";
 import type { ToolConfirmAction } from "../chat.js";
 
 // ---------------------------------------------------------------------------
@@ -31,7 +31,7 @@ vi.mock("../ollama.js", () => ({
 }));
 
 const mockExecuteTool = vi.fn();
-vi.mock("../tools.js", () => ({
+vi.mock("../tools/index.js", () => ({
   TOOLS: [],
   executeTool: mockExecuteTool,
   toOllamaTools: vi.fn().mockReturnValue([]),

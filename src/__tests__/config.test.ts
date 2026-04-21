@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../tools.js", () => ({
+vi.mock("../tools/index.js", () => ({
   getToolsSummary: vi.fn().mockReturnValue("\n\nTOOLS_STUB"),
 }));
 
@@ -45,7 +45,7 @@ describe("buildSystemPrompt", () => {
   });
 
   it("calls getToolsSummary exactly once per call", async () => {
-    const { getToolsSummary } = await import("../tools.js");
+    const { getToolsSummary } = await import("../tools/index.js");
     buildSystemPrompt();
     expect(getToolsSummary).toHaveBeenCalledTimes(1);
   });
