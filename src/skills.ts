@@ -20,6 +20,8 @@ export function initSkillsDir(): void {
     throw new Error(`Cannot create skills directory at ${SKILLS_DIR}. Please check folder permissions.`);
   }
 }
+
+/**
  * Parse a skill markdown file with optional YAML frontmatter.
  * Format:
  *   ---
