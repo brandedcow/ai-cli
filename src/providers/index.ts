@@ -1,5 +1,5 @@
-import { AnthropicProvider } from "./anthropic.js";
-import { OllamaProvider } from "./ollama.js";
+import { AnthropicProvider } from "./anthropic/index.js";
+import { OllamaProvider } from "./ollama/index.js";
 import type { Provider } from "./types.js";
 
 export function getProvider(name: string): Provider {

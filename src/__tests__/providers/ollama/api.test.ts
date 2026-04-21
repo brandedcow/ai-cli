@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { OllamaToolCall } from "../ollama.js";
+import type { OllamaToolCall } from "../../../providers/ollama/api.js";
+import { streamOllama } from "../../../providers/ollama/api.js";
 
 vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
@@ -33,12 +34,12 @@ function mockFetch(chunks: object[], ok = true, status = 200) {
 // ---------------------------------------------------------------------------
 
 describe("streamOllama", () => {
-  let streamOllama: typeof import("../ollama.js").streamOllama;
+  let streamOllama: typeof import("../../../providers/ollama/api.js").streamOllama;
 
   beforeEach(async () => {
     vi.unstubAllGlobals();
     // Re-import to pick up fresh fetch stub each test
-    ({ streamOllama } = await import("../ollama.js"));
+    ({ streamOllama } = await import("../../../providers/ollama/api.js"));
   });
 
   describe("text streaming", () => {

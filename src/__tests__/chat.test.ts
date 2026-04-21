@@ -25,7 +25,7 @@ vi.mock("../client.js", () => ({
 }));
 
 const mockStreamOllama = vi.fn();
-vi.mock("../ollama.js", () => ({
+vi.mock("../providers/ollama/api.js", () => ({
   streamOllama: mockStreamOllama,
   DEFAULT_OLLAMA_MODEL: "gemma4:26b",
 }));
