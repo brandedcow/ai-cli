@@ -157,6 +157,57 @@ export function listPersonaHistory(name: string): Array<{ version: number; path:
     .sort((a, b) => a.version - b.version);
 }
 
+export const PERSONA_INTERVIEW_SYSTEM_PROMPT = `You are a persona design assistant helping a user create a custom AI assistant persona for their CLI tool.
+
+Conduct a short, focused interview (3–4 questions maximum) to understand what the user wants, then produce a complete persona YAML.
+
+RULES:
+- Ask ONE question at a time. Wait for the answer.
+- Cover: (1) role/purpose, (2) tone/style, (3) domain expertise or constraints. Optional 4th if needed.
+- Keep questions to one sentence each.
+- Do NOT offer options or ask for confirmation mid-interview.
+
+COMPLETION:
+When you have enough information, output the YAML wrapped exactly like this — no text after it:
+
+<persona>
+name: <the name provided>
+version: 1
+description: "<one-sentence summary>"
+prompt: |
+  <3–8 sentence system prompt injected before every user message>
+</persona>
+
+Start immediately with a one-sentence welcome and your first question.`;
+
+/**
+ * Extract and parse the <persona>...</persona> block from LLM output.
+ * Returns null if no block is present. Throws if block is found but YAML is invalid.
+ */
+export function extractPersonaFromLLMOutput(text: string): { raw: string; persona: Persona } | null {
+  const match = text.match(/<persona>([\s\S]*?)<\/persona>/);
+  if (!match) return null;
+  const raw = match[1].trim();
+  const persona = parsePersonaYaml(raw, "<LLM output>");
+  return { raw, persona };
+}
+
+/**
+ * Write LLM-generated persona YAML to disk.
+ * Archives the old version if the persona already exists.
+ * Returns the file path.
+ */
+export function saveInterviewPersona(name: string, yamlContent: string): string {
+  mkdirSync(PERSONAS_DIR, { recursive: true });
+  const filepath = getPersonaFilePath(name);
+  if (existsSync(filepath)) {
+    updatePersona(name, yamlContent);
+  } else {
+    writeFileSync(filepath, yamlContent, "utf-8");
+  }
+  return filepath;
+}
+
 /**
  * Delete a persona YAML from ~/.ai-cli/personas/<name>.yml.
  * Throws if the persona does not exist.

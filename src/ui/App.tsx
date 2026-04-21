@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useMemo } from "react";
 import { Box, Static, useApp, useInput } from "ink";
-import { InfoBar } from "./InfoBar.js";
+import { InfoBar, InterviewModeBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
 import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { ActionBar } from "./ActionBar.js";
@@ -11,8 +11,8 @@ import { useSlashMenu } from "./hooks/useSlashMenu.js";
 import { usePersonaMenu } from "./hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "./hooks/usePersonaSubcommandMenu.js";
 import { ALL_COMMANDS } from "./slashCommands.js";
-import { streamResponse, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../chat.js";
-import { createPersona, removePersona, getPersonaFilePath } from "../persona.js";
+import { streamResponse, streamInterview, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../chat.js";
+import { createPersona, removePersona, getPersonaFilePath, saveInterviewPersona, extractPersonaFromLLMOutput, PERSONA_INTERVIEW_SYSTEM_PROMPT } from "../persona.js";
 import { getToolsDisplay } from "../tools.js";
 import type { ToolStatus } from "../tools.js";
 
@@ -20,6 +20,11 @@ type ConversationItem =
   | { kind: "message"; data: ChatMessage }
   | { kind: "tool"; data: ToolCallRecord }
   | { kind: "confirmation"; data: ConfirmationRecord };
+
+interface PersonaCreationState {
+  name: string;
+  interviewMessages: ChatMessage[];
+}
 
 interface AppProps {
   model: string;
@@ -38,6 +43,9 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
   const [streamingThought, setStreamingThought] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [inputValue, setInputValue] = useState("");
+  const [personaCreation, setPersonaCreation] = useState<PersonaCreationState | null>(null);
+  const personaCreationRef = useRef<PersonaCreationState | null>(null);
+
   const [pendingConfirm, setPendingConfirm] = useState<{
     name: string;
     input: Record<string, unknown>;
@@ -126,6 +134,64 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
     [],
   );
 
+  const runInterviewTurn = useCallback(
+    async (messages: ChatMessage[], personaName: string) => {
+      const { text: reply } = await streamInterview(
+        messages.map((m) => ({ role: m.role, content: m.content })),
+        model,
+        PERSONA_INTERVIEW_SYSTEM_PROMPT,
+        provider,
+        (token, isThinking) => {
+          if (!isThinking) setStreamingContent((prev) => prev + token);
+        },
+      );
+
+      if (reply) {
+        const assistantMsg: ChatMessage = { role: "assistant", content: reply };
+        setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+
+        const extracted = extractPersonaFromLLMOutput(reply);
+        if (extracted) {
+          try {
+            const filepath = saveInterviewPersona(personaName, extracted.raw);
+            setPersona(extracted.persona);
+            personaCreationRef.current = null;
+            setPersonaCreation(null);
+            setItems((prev) => [
+              ...prev,
+              {
+                kind: "message",
+                data: { role: "assistant", content: `Persona "${personaName}" created at ${filepath} and activated.` },
+              },
+            ]);
+          } catch (err) {
+            personaCreationRef.current = null;
+            setPersonaCreation(null);
+            setItems((prev) => [
+              ...prev,
+              {
+                kind: "message",
+                data: {
+                  role: "assistant",
+                  content: `Interview complete but failed to save: ${err instanceof Error ? err.message : String(err)}`,
+                },
+              },
+            ]);
+          }
+        } else {
+          const updated = [...messages, assistantMsg];
+          personaCreationRef.current = { name: personaName, interviewMessages: updated };
+          setPersonaCreation({ name: personaName, interviewMessages: updated });
+        }
+      }
+
+      setStreamingContent("");
+      setStreamingThought("");
+      setIsLoading(false);
+    },
+    [model, provider],
+  );
+
   const handleSlashCommand = useCallback(
     (commandName: string, args: string = "") => {
       switch (commandName) {
@@ -201,17 +267,20 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
               setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona add <name>" } }]);
               break;
             }
-            try {
-              const filepath = createPersona(name);
-              const template = `name: ${name}\ndescription: ""\nprompt: |\n  You are a helpful assistant.`;
-              const msg: ChatMessage = {
-                role: "assistant",
-                content: `Created persona "${name}" at ${filepath}\n\nTemplate:\n${template}\n\nEdit the file or ask me to help refine the prompt.`,
-              };
-              setItems((prev) => [...prev, { kind: "message", data: msg }]);
-            } catch (err) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
-            }
+            setItems((prev) => [
+              ...prev,
+              {
+                kind: "message",
+                data: { role: "assistant", content: `Starting persona interview for "${name}". Type /cancel to abort.` },
+              },
+            ]);
+            const initialState: PersonaCreationState = { name, interviewMessages: [] };
+            personaCreationRef.current = initialState;
+            setPersonaCreation(initialState);
+            setIsLoading(true);
+            setStreamingContent("");
+            setStreamingThought("");
+            void runInterviewTurn([], name);
           } else if (sub === "edit") {
             if (!name) {
               setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona edit <name>" } }]);
@@ -278,7 +347,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           break;
       }
     },
-    [exit, model, provider, persona],
+    [exit, model, provider, persona, runInterviewTurn],
   );
 
   useInput(
@@ -375,6 +444,37 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       const trimmed = value.trim();
       if (!trimmed) return;
 
+      if (personaCreationRef.current) {
+        const { name, interviewMessages } = personaCreationRef.current;
+
+        if (trimmed === "/cancel") {
+          personaCreationRef.current = null;
+          setPersonaCreation(null);
+          setInputValue("");
+          setItems((prev) => [
+            ...prev,
+            { kind: "message", data: { role: "user", content: "/cancel" } },
+            { kind: "message", data: { role: "assistant", content: "Persona interview cancelled." } },
+          ]);
+          return;
+        }
+
+        setInputValue("");
+        setIsLoading(true);
+        setStreamingContent("");
+        setStreamingThought("");
+
+        const userMsg: ChatMessage = { role: "user", content: trimmed };
+        setItems((prev) => [...prev, { kind: "message", data: userMsg }]);
+
+        const updated = [...interviewMessages, userMsg];
+        personaCreationRef.current = { name, interviewMessages: updated };
+        setPersonaCreation({ name, interviewMessages: updated });
+
+        void runInterviewTurn(updated, name);
+        return;
+      }
+
       if (trimmed.startsWith("/")) {
         const parts = trimmed.slice(1).split(" ");
         const commandName = parts[0].toLowerCase();
@@ -433,7 +533,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, persona, exit, onToolConfirm, handleSlashCommand, onToolCall],
+    [model, system, provider, persona, exit, onToolConfirm, handleSlashCommand, onToolCall, runInterviewTurn],
   );
 
   return (
@@ -479,6 +579,8 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           items={personaMenu.filteredItems}
           selectedIndex={personaMenu.selectedIndex}
         />
+      ) : personaCreation ? (
+        <InterviewModeBar name={personaCreation.name} />
       ) : (
         <InfoBar model={model} provider={provider} />
       )}

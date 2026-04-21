@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
 import { App } from "../../ui/App.js";
-import { streamResponse } from "../../chat.js";
+import { streamResponse, streamInterview } from "../../chat.js";
+import { saveInterviewPersona, extractPersonaFromLLMOutput } from "../../persona.js";
 
 // Mock the chat module
 vi.mock("../../chat.js", () => ({
   streamResponse: vi.fn(),
+  streamInterview: vi.fn(),
   loadPersona: vi.fn((name: string) => ({ name, prompt: `prompt for ${name}`, description: `desc for ${name}` })),
   listPersonas: vi.fn(() => ["concise", "expert", "socratic"]),
 }));
@@ -16,6 +18,9 @@ vi.mock("../../persona.js", () => ({
   createPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
   removePersona: vi.fn(),
   getPersonaFilePath: vi.fn((name: string) => `/mock/personas/${name}.yml`),
+  saveInterviewPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
+  extractPersonaFromLLMOutput: vi.fn(),
+  PERSONA_INTERVIEW_SYSTEM_PROMPT: "mock interview prompt",
 }));
 
 // Mock process.stdout.write and console.clear
@@ -310,5 +315,176 @@ describe("App - Persona Menu", () => {
 
     await waitForFrame(lastFrame, (frame) => frame.includes("Persona switched to"));
     expect(lastFrame()).toContain("Persona switched to");
+  });
+});
+
+describe("App - Persona Interview", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("starts interview mode on /persona add, shows mode bar, calls streamInterview", async () => {
+    const mockStreamInterview = vi.mocked(streamInterview);
+    mockStreamInterview.mockImplementation(async (_msgs, _model, _system, _provider, onToken) => {
+      onToken?.("What role should this persona play?", false);
+      return { text: "What role should this persona play?", thought: "" };
+    });
+    vi.mocked(extractPersonaFromLLMOutput).mockReturnValue(null);
+
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    for (const char of "/persona add mybot\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("persona interview"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("persona interview");
+    expect(frame).toContain("mybot");
+    expect(frame).toContain("/cancel to abort");
+    expect(mockStreamInterview).toHaveBeenCalledWith(
+      [],
+      "test-model",
+      "mock interview prompt",
+      "anthropic",
+      expect.any(Function),
+    );
+  });
+
+  it("routes user answer to interview, not main conversation, and calls streamInterview again", async () => {
+    const mockStreamInterview = vi.mocked(streamInterview);
+    mockStreamInterview.mockImplementation(async (_msgs, _model, _system, _provider, onToken) => {
+      onToken?.("What tone should this persona have?", false);
+      return { text: "What tone should this persona have?", thought: "" };
+    });
+    vi.mocked(extractPersonaFromLLMOutput).mockReturnValue(null);
+    const mockStreamResponse = vi.mocked(streamResponse);
+
+    const { stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    for (const char of "/persona add mybot\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, 100));
+
+    for (const char of "Senior Go engineer\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, 100));
+
+    // streamInterview called twice: initial kickoff + after user answer
+    expect(mockStreamInterview).toHaveBeenCalledTimes(2);
+    // streamResponse (main chat) must NOT have been called
+    expect(mockStreamResponse).not.toHaveBeenCalled();
+    // Second call includes the user message
+    const secondCallMessages = mockStreamInterview.mock.calls[1][0] as Array<{ role: string; content: string }>;
+    expect(secondCallMessages.some((m) => m.role === "user" && m.content === "Senior Go engineer")).toBe(true);
+  });
+
+  it("completes interview when LLM outputs <persona> block, saves and activates persona", async () => {
+    const mockStreamInterview = vi.mocked(streamInterview);
+    const generatedPersona = { name: "mybot", prompt: "Be a helpful bot.", description: "A helpful bot" };
+
+    mockStreamInterview
+      .mockImplementationOnce(async (_msgs, _model, _system, _provider, onToken) => {
+        onToken?.("What role?", false);
+        return { text: "What role?", thought: "" };
+      })
+      .mockImplementationOnce(async (_msgs, _model, _system, _provider, onToken) => {
+        const yaml = `<persona>\nname: mybot\nversion: 1\ndescription: "A helpful bot"\nprompt: |\n  Be a helpful bot.\n</persona>`;
+        onToken?.(yaml, false);
+        return { text: yaml, thought: "" };
+      });
+
+    vi.mocked(extractPersonaFromLLMOutput)
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce({ raw: "name: mybot\n...", persona: generatedPersona });
+
+    vi.mocked(saveInterviewPersona).mockReturnValue("/mock/personas/mybot.yml");
+
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    for (const char of "/persona add mybot\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, 100));
+
+    for (const char of "A helpful assistant bot\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, 200));
+
+    expect(saveInterviewPersona).toHaveBeenCalledWith("mybot", "name: mybot\n...");
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("created") && frame.includes("activated"));
+    const frame = lastFrame() ?? "";
+    // Normal InfoBar restored (ai-cli only appears in InfoBar, not InterviewModeBar)
+    expect(frame).toContain("ai-cli │ test-model");
+  });
+
+  it("cancels interview on /cancel, no file written, returns to normal mode", async () => {
+    const mockStreamInterview = vi.mocked(streamInterview);
+    mockStreamInterview.mockImplementation(async (_msgs, _model, _system, _provider, onToken) => {
+      onToken?.("What role?", false);
+      return { text: "What role?", thought: "" };
+    });
+    vi.mocked(extractPersonaFromLLMOutput).mockReturnValue(null);
+
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    for (const char of "/persona add mybot\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, 100));
+
+    for (const char of "/cancel\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, 100));
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("cancelled"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("cancelled");
+    // Normal InfoBar restored (ai-cli │ provider only appears in InfoBar, not InterviewModeBar)
+    expect(frame).toContain("ai-cli │ test-model");
+    // saveInterviewPersona never called
+    expect(saveInterviewPersona).not.toHaveBeenCalled();
+    // streamInterview not called again after cancel
+    expect(mockStreamInterview).toHaveBeenCalledTimes(1);
   });
 });

@@ -40,6 +40,23 @@ export async function streamResponse(
   );
 }
 
+export async function streamInterview(
+  messages: { role: string; content: unknown }[],
+  model: string,
+  systemPrompt: string,
+  provider: string,
+  onToken?: (token: string, isThinking: boolean) => void,
+): Promise<{ text: string; thought: string }> {
+  return getProvider(provider).stream(
+    messages as Parameters<ReturnType<typeof getProvider>["stream"]>[0],
+    model,
+    systemPrompt,
+    onToken,
+    undefined,
+    undefined,
+  );
+}
+
 export async function runChat(opts: {
   model?: string;
   system?: string;

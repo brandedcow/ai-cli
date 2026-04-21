@@ -41,7 +41,7 @@ vi.mock("../tools.js", () => ({
 // Suppress process.stdout.write in tests
 const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
-const { streamResponse, runAsk } = await import("../chat.js");
+const { streamResponse, streamInterview, runAsk } = await import("../chat.js");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -512,3 +512,48 @@ describe("runAsk", () => {
     expect(written).toContain("shell_exec");
   });
 });
+
+describe("streamInterview", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockExecuteTool.mockReturnValue({ ok: true, result: "output" });
+  });
+
+  it("passes system prompt verbatim to provider without buildSystemPrompt transform", async () => {
+    mockStream.mockReturnValue(textStream("What role should this persona play?"));
+
+    const interviewPrompt = "You are a persona designer. Ask questions.";
+    const { text } = await streamInterview(
+      [{ role: "user", content: "hi" }],
+      "claude-test",
+      interviewPrompt,
+      "anthropic",
+      () => {},
+    );
+
+    expect(text).toBe("What role should this persona play?");
+    // Verify the stream was called with the prompt verbatim (no tools summary appended).
+    // The Anthropic provider wraps the system string in a cache-control text block.
+    const callArgs = mockStream.mock.calls[0];
+    const systemArg = callArgs[0].system;
+    const systemText = Array.isArray(systemArg) ? systemArg[0].text : systemArg;
+    expect(systemText).toBe(interviewPrompt);
+  });
+
+  it("passes no tools to the provider (undefined onToolConfirm)", async () => {
+    mockStream.mockReturnValue(textStream("Interview response"));
+
+    await streamInterview(
+      [{ role: "user", content: "answer" }],
+      "claude-test",
+      "interview system prompt",
+      "anthropic",
+    );
+
+    // Tools array should be empty/absent since onToolConfirm is undefined
+    const callArgs = mockStream.mock.calls[0];
+    const tools = callArgs[0].tools;
+    expect(!tools || tools.length === 0).toBe(true);
+  });
+});
+
