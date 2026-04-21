@@ -27,7 +27,7 @@ export function useSlashMenu(inputValue: string): SlashMenuState {
   const handleInputChange = useCallback(
     (value: string, setInputValue: (v: string) => void) => {
       setInputValue(value);
-      if (value.startsWith("/")) {
+      if (value.startsWith("/") && !value.includes(" ")) {
         setIsOpen(true);
         setSelectedIndex(0);
       } else {

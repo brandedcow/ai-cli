@@ -2,6 +2,9 @@
 import "dotenv/config";
 import { Command } from "commander";
 import { runChat, runAsk } from "./chat.js";
+import { initAiCliDir } from "./persona.js";
+
+initAiCliDir();
 
 const program = new Command();
 
@@ -16,6 +19,7 @@ program
   .option("-m, --model <model>", "Model to use")
   .option("-s, --system <prompt>", "System prompt")
   .option("-p, --provider <provider>", "Provider: anthropic (default) or ollama")
+  .option("-P, --persona <name|path>", "Persona to use (built-in name or YAML file path)")
   .action(async (opts) => {
     await runChat(opts);
   });
@@ -26,6 +30,7 @@ program
   .option("-m, --model <model>", "Model to use")
   .option("-s, --system <prompt>", "System prompt")
   .option("-p, --provider <provider>", "Provider: anthropic (default) or ollama")
+  .option("-P, --persona <name|path>", "Persona to use (built-in name or YAML file path)")
   .action(async (prompt: string, opts) => {
     await runAsk(prompt, opts);
   });

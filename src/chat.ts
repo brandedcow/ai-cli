@@ -5,8 +5,11 @@ import { DEFAULT_OLLAMA_MODEL } from "./ollama.js";
 import { type ToolStatus } from "./tools.js";
 import { App } from "./ui/App.js";
 import { getProvider } from "./providers/index.js";
+import { loadPersona, type Persona } from "./persona.js";
 
 export type { ToolConfirmAction } from "./providers/types.js";
+export type { Persona } from "./persona.js";
+export { loadPersona, listPersonas, initAiCliDir, AI_CLI_DIR, PERSONAS_DIR } from "./persona.js";
 
 export async function streamResponse(
   messages: { role: string; content: unknown }[],
@@ -23,9 +26,10 @@ export async function streamResponse(
   onToolConfirm?: (
     name: string,
     input: Record<string, unknown>
-  ) => Promise<import("./providers/types.js").ToolConfirmAction>
+  ) => Promise<import("./providers/types.js").ToolConfirmAction>,
+  persona?: Persona
 ): Promise<{ text: string; thought: string }> {
-  const finalSystem = buildSystemPrompt(system);
+  const finalSystem = buildSystemPrompt(system, persona);
   return getProvider(provider).stream(
     messages as Parameters<ReturnType<typeof getProvider>["stream"]>[0],
     model,
@@ -40,26 +44,29 @@ export async function runChat(opts: {
   model?: string;
   system?: string;
   provider?: string;
+  persona?: string;
 }): Promise<void> {
   const provider = opts.provider ?? "ollama";
   const model =
     opts.model ?? (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : DEFAULT_MODEL);
   const system = opts.system ?? BASE_SYSTEM_PROMPT;
+  const persona = opts.persona ? loadPersona(opts.persona) : undefined;
 
   const { waitUntilExit } = render(
-    React.createElement(App, { model, provider, system })
+    React.createElement(App, { model, provider, system, persona })
   );
   await waitUntilExit();
 }
 
 export async function runAsk(
   prompt: string,
-  opts: { model?: string; system?: string; provider?: string }
+  opts: { model?: string; system?: string; provider?: string; persona?: string }
 ): Promise<void> {
   const provider = opts.provider ?? "ollama";
   const model =
     opts.model ?? (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : DEFAULT_MODEL);
   const system = opts.system ?? BASE_SYSTEM_PROMPT;
+  const persona = opts.persona ? loadPersona(opts.persona) : undefined;
 
   process.stdout.write("AI: ");
   await streamResponse(
@@ -72,6 +79,8 @@ export async function runAsk(
       const icon =
         status === "success" ? "🟢" : status === "denied" ? "❌" : status === "error" ? "🔴" : "⚙";
       process.stdout.write(`\n[tool: ${icon} ${name}] ${result}\n\nAI: `);
-    }
+    },
+    undefined,
+    persona
   );
 }

@@ -7,6 +7,15 @@ import { streamResponse } from "../../chat.js";
 // Mock the chat module
 vi.mock("../../chat.js", () => ({
   streamResponse: vi.fn(),
+  loadPersona: vi.fn((name: string) => ({ name, prompt: `prompt for ${name}`, description: `desc for ${name}` })),
+  listPersonas: vi.fn(() => ["concise", "expert", "socratic"]),
+}));
+
+// Mock persona helpers
+vi.mock("../../persona.js", () => ({
+  createPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
+  removePersona: vi.fn(),
+  getPersonaFilePath: vi.fn((name: string) => `/mock/personas/${name}.yml`),
 }));
 
 // Mock process.stdout.write and console.clear
@@ -36,7 +45,7 @@ describe("App - Chat", () => {
     mockStreamResponse.mockImplementation(
       async (_messages, _model, _system, _provider, onToken) => {
         await new Promise(r => setTimeout(r, 20));
-        onToken("Hello there", false);
+        onToken?.("Hello there", false);
         return { text: "Hello there", thought: "" };
       }
     );
@@ -46,6 +55,7 @@ describe("App - Chat", () => {
         model: "test-model",
         provider: "anthropic",
         system: "test-system",
+        persona: undefined,
       })
     );
 
@@ -67,6 +77,7 @@ describe("App - Chat", () => {
         model: "test-model",
         provider: "anthropic",
         system: "test-system",
+        persona: undefined,
       })
     );
 
@@ -79,12 +90,32 @@ describe("App - Chat", () => {
     await waitForFrame(lastFrame, frame => frame.includes("Show available commands"));
   });
 
+  it("displays tools list when /tools is submitted", async () => {
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    for (const char of "/tools\r") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+
+    await waitForFrame(lastFrame, frame => frame.includes("shell_exec"));
+    expect(lastFrame()).toContain("file_manager");
+  });
+
   it("displays model info when /model is submitted", async () => {
     const { lastFrame, stdin } = render(
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
         system: "test-system",
+        persona: undefined,
       })
     );
 
@@ -109,6 +140,7 @@ describe("App - Clear Command", () => {
         model: "test-model",
         provider: "anthropic",
         system: "test-system",
+        persona: undefined,
       })
     );
 
@@ -142,6 +174,7 @@ describe("App - Clear Command", () => {
         model: "test-model",
         provider: "anthropic",
         system: "test-system",
+        persona: undefined,
       })
     );
 
@@ -171,8 +204,111 @@ describe("App - Clear Command", () => {
     const frame = lastFrame();
     expect(frame).toContain("Conversation history cleared.");
     
-    // NOTE: In ink-testing-library, the lastFrame() buffer might still contain 
+    // NOTE: In ink-testing-library, the lastFrame() buffer might still contain
     // previous output because it doesn't respond to console.clear().
     // The first test already verified that console.clear() and ANSI codes were sent.
+  });
+});
+
+describe("App - Persona Menu", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows subcommand menu after typing /persona <space>", async () => {
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    stdin.write("/");
+    await new Promise(r => setTimeout(r, 50));
+    for (const char of "persona ") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("use"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("add");
+    expect(frame).toContain("use");
+    expect(frame).toContain("edit");
+    expect(frame).toContain("remove");
+  });
+
+  it("shows persona name menu after typing /persona use <space>", async () => {
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    stdin.write("/");
+    await new Promise(r => setTimeout(r, 50));
+    for (const char of "persona use ") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("concise"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("concise");
+    expect(frame).toContain("expert");
+    expect(frame).toContain("socratic");
+  });
+
+  it("filters persona name menu by partial name", async () => {
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    stdin.write("/");
+    await new Promise(r => setTimeout(r, 50));
+    for (const char of "persona use co") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("concise"));
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("concise");
+    expect(frame).not.toContain("expert");
+  });
+
+  it("pressing Enter on persona name menu item switches persona", async () => {
+    const { lastFrame, stdin } = render(
+      React.createElement(App, {
+        model: "test-model",
+        provider: "anthropic",
+        system: "test-system",
+        persona: undefined,
+      })
+    );
+
+    stdin.write("/");
+    await new Promise(r => setTimeout(r, 50));
+    for (const char of "persona use ") {
+      stdin.write(char);
+      await new Promise(r => setTimeout(r, 10));
+    }
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("concise"));
+    stdin.write("\r");
+    await new Promise(r => setTimeout(r, 150));
+
+    await waitForFrame(lastFrame, (frame) => frame.includes("Persona switched to"));
+    expect(lastFrame()).toContain("Persona switched to");
   });
 });

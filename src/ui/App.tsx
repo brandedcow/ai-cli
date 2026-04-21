@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef, useMemo } from "react";
 import { Box, Static, useApp, useInput } from "ink";
 import { InfoBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
@@ -6,9 +6,14 @@ import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
 import { ActionBar } from "./ActionBar.js";
 import { ConfirmationItem, type ConfirmationRecord } from "./ConfirmationItem.js";
 import { SlashCommandMenu } from "./SlashCommandMenu.js";
+import { PersonaMenu } from "./PersonaMenu.js";
 import { useSlashMenu } from "./hooks/useSlashMenu.js";
+import { usePersonaMenu } from "./hooks/usePersonaMenu.js";
+import { usePersonaSubcommandMenu } from "./hooks/usePersonaSubcommandMenu.js";
 import { ALL_COMMANDS } from "./slashCommands.js";
-import { streamResponse, type ToolConfirmAction } from "../chat.js";
+import { streamResponse, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../chat.js";
+import { createPersona, removePersona, getPersonaFilePath } from "../persona.js";
+import { getToolsDisplay } from "../tools.js";
 import type { ToolStatus } from "../tools.js";
 
 type ConversationItem =
@@ -20,12 +25,14 @@ interface AppProps {
   model: string;
   provider: string;
   system: string;
+  persona?: Persona;
 }
 
-export function App({ model, provider, system }: AppProps) {
+export function App({ model, provider, system, persona: initialPersona }: AppProps) {
   const { exit } = useApp();
   const [items, setItems] = useState<ConversationItem[]>([]);
   const [clearKey, setClearKey] = useState(0);
+  const [persona, setPersona] = useState<Persona | undefined>(initialPersona);
 
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingThought, setStreamingThought] = useState("");
@@ -43,6 +50,20 @@ export function App({ model, provider, system }: AppProps) {
   const messagesRef = useRef<ChatMessage[]>([]);
 
   const slashMenu = useSlashMenu(inputValue);
+  const personaSubMenu = usePersonaSubcommandMenu(inputValue);
+
+  const [personaItems] = useState(() =>
+    listPersonas().map((name) => {
+      try {
+        const p = loadPersona(name);
+        return { name, description: p.description };
+      } catch {
+        return { name };
+      }
+    })
+  );
+  const availablePersonas = useMemo(() => personaItems, [personaItems]);
+  const personaMenu = usePersonaMenu(inputValue, availablePersonas);
 
   const onToolConfirm = useCallback(
     (
@@ -106,7 +127,7 @@ export function App({ model, provider, system }: AppProps) {
   );
 
   const handleSlashCommand = useCallback(
-    (commandName: string) => {
+    (commandName: string, args: string = "") => {
       switch (commandName) {
         case "exit":
           exit();
@@ -146,11 +167,118 @@ export function App({ model, provider, system }: AppProps) {
           setItems((prev) => [...prev, { kind: "message", data: msg }]);
           break;
         }
+        case "tools": {
+          const msg: ChatMessage = {
+            role: "assistant",
+            content: getToolsDisplay(),
+          };
+          setItems((prev) => [...prev, { kind: "message", data: msg }]);
+          break;
+        }
+        case "persona": {
+          const parts = args.trim().split(/\s+/);
+          const sub = parts[0]?.toLowerCase();
+          const name = parts.slice(1).join(" ").trim();
+
+          if (sub === "use") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona use <name>" } }]);
+              break;
+            }
+            try {
+              const next = loadPersona(name);
+              setPersona(next);
+              const msg: ChatMessage = {
+                role: "assistant",
+                content: `Persona switched to "${next.name}".${next.prompt ? `\n${next.prompt}` : ""}`,
+              };
+              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+            } catch (err) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+            }
+          } else if (sub === "add") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona add <name>" } }]);
+              break;
+            }
+            try {
+              const filepath = createPersona(name);
+              const template = `name: ${name}\ndescription: ""\nprompt: |\n  You are a helpful assistant.`;
+              const msg: ChatMessage = {
+                role: "assistant",
+                content: `Created persona "${name}" at ${filepath}\n\nTemplate:\n${template}\n\nEdit the file or ask me to help refine the prompt.`,
+              };
+              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+            } catch (err) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+            }
+          } else if (sub === "edit") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona edit <name>" } }]);
+              break;
+            }
+            try {
+              const p = loadPersona(name);
+              const filepath = getPersonaFilePath(name);
+              const content = `# Persona: ${p.name}\n# File: ${filepath}\n\nname: ${p.name}\n${p.description !== undefined ? `description: "${p.description}"\n` : ""}prompt: |\n  ${p.prompt.replace(/\n/g, "\n  ")}`;
+              const msg: ChatMessage = {
+                role: "assistant",
+                content: `Persona file for "${name}":\n\n${content}\n\nAsk me to make changes and I'll show you the updated YAML to save.`,
+              };
+              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+            } catch (err) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+            }
+          } else if (sub === "remove") {
+            if (!name) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona remove <name>" } }]);
+              break;
+            }
+            try {
+              removePersona(name);
+              if (persona?.name === name) setPersona(undefined);
+              const msg: ChatMessage = {
+                role: "assistant",
+                content: `Persona "${name}" removed.`,
+              };
+              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+            } catch (err) {
+              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+            }
+          } else {
+            // No subcommand or unknown — list personas
+            const names = listPersonas();
+            if (names.length === 0) {
+              const msg: ChatMessage = {
+                role: "assistant",
+                content: `No personas found in ~/.ai-cli/personas/\n\nCreate one with: /persona add <name>`,
+              };
+              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+            } else {
+              const lines = names.map((n) => {
+                const star = persona?.name === n ? "* " : "  ";
+                try {
+                  const p = loadPersona(n);
+                  const desc = p.description ?? (p.prompt ? p.prompt.split(".")[0] : "");
+                  return `${star}${n}${desc ? ` — ${desc}` : ""}`;
+                } catch {
+                  return `${star}${n}`;
+                }
+              });
+              const msg: ChatMessage = {
+                role: "assistant",
+                content: `Available personas:\n${lines.join("\n")}\n\nCommands: /persona use <name> | /persona add <name> | /persona edit <name> | /persona remove <name>`,
+              };
+              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+            }
+          }
+          break;
+        }
         default:
           break;
       }
     },
-    [exit, model, provider],
+    [exit, model, provider, persona],
   );
 
   useInput(
@@ -183,14 +311,75 @@ export function App({ model, provider, system }: AppProps) {
     { isActive: slashMenu.isOpen },
   );
 
+  useInput(
+    (char, key) => {
+      if (key.upArrow) {
+        personaSubMenu.moveUp();
+      } else if (key.downArrow) {
+        personaSubMenu.moveDown(personaSubMenu.filteredItems.length);
+      } else if (key.escape) {
+        personaSubMenu.close();
+      } else if (key.tab) {
+        const name = personaSubMenu.getSelectedName();
+        if (name) {
+          setInputValue(`/persona ${name} `);
+        }
+      } else if (key.return) {
+        const name = personaSubMenu.getSelectedName();
+        if (name) {
+          setInputValue(`/persona ${name} `);
+        }
+      } else if (key.backspace || key.delete) {
+        setInputValue((v) => v.slice(0, -1));
+      } else if (char) {
+        setInputValue((v) => v + char);
+      }
+    },
+    { isActive: personaSubMenu.isOpen },
+  );
+
+  useInput(
+    (char, key) => {
+      if (key.upArrow) {
+        personaMenu.moveUp();
+      } else if (key.downArrow) {
+        personaMenu.moveDown(personaMenu.filteredItems.length);
+      } else if (key.escape) {
+        personaMenu.close();
+      } else if (key.tab) {
+        const name = personaMenu.getSelectedName();
+        const subMatch = inputValue.match(/^\/persona\s+(use|edit|remove)\s/i);
+        const sub = subMatch?.[1]?.toLowerCase() ?? "use";
+        if (name) {
+          setInputValue(`/persona ${sub} ${name}`);
+        }
+      } else if (key.return) {
+        const name = personaMenu.getSelectedName();
+        if (name) {
+          const subMatch = inputValue.match(/^\/persona\s+(use|edit|remove)\s/i);
+          const sub = subMatch?.[1]?.toLowerCase() ?? "use";
+          handleSlashCommand("persona", `${sub} ${name}`);
+          setInputValue("");
+        }
+      } else if (key.backspace || key.delete) {
+        setInputValue((v) => v.slice(0, -1));
+      } else if (char) {
+        setInputValue((v) => v + char);
+      }
+    },
+    { isActive: personaMenu.isOpen },
+  );
+
   const handleSubmit = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
       if (!trimmed) return;
 
       if (trimmed.startsWith("/")) {
-        const commandName = trimmed.slice(1).split(" ")[0].toLowerCase();
-        handleSlashCommand(commandName);
+        const parts = trimmed.slice(1).split(" ");
+        const commandName = parts[0].toLowerCase();
+        const args = parts.slice(1).join(" ");
+        handleSlashCommand(commandName, args);
         setInputValue("");
         return;
       }
@@ -228,6 +417,7 @@ export function App({ model, provider, system }: AppProps) {
         },
         onToolCall,
         onToolConfirm,
+        persona,
       );
 
       if (reply) {
@@ -243,7 +433,7 @@ export function App({ model, provider, system }: AppProps) {
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, exit, onToolConfirm, handleSlashCommand, onToolCall],
+    [model, system, provider, persona, exit, onToolConfirm, handleSlashCommand, onToolCall],
   );
 
   return (
@@ -272,12 +462,22 @@ export function App({ model, provider, system }: AppProps) {
         onChange={handleChange}
         onSubmit={handleSubmit}
         isLoading={isLoading}
-        suppressTextInput={slashMenu.isOpen}
+        suppressTextInput={slashMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen}
       />
       {slashMenu.isOpen ? (
         <SlashCommandMenu
           commands={slashMenu.filteredCommands}
           selectedIndex={slashMenu.selectedIndex}
+        />
+      ) : personaSubMenu.isOpen ? (
+        <PersonaMenu
+          items={personaSubMenu.filteredItems}
+          selectedIndex={personaSubMenu.selectedIndex}
+        />
+      ) : personaMenu.isOpen ? (
+        <PersonaMenu
+          items={personaMenu.filteredItems}
+          selectedIndex={personaMenu.selectedIndex}
         />
       ) : (
         <InfoBar model={model} provider={provider} />

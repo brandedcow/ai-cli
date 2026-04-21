@@ -7,6 +7,8 @@ export const ALL_COMMANDS: SlashCommand[] = [
   { name: "help", description: "Show available commands" },
   { name: "clear", description: "Clear conversation history" },
   { name: "model", description: "Show current model and provider" },
+  { name: "persona", description: "Manage personas: add | use | edit | remove" },
+  { name: "tools", description: "List available tools and their descriptions" },
   { name: "exit", description: "Exit the application" },
 ];
 
