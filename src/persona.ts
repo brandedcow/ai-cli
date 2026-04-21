@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, unlinkSync, mkdirSync, existsSync, readdirSync } from "fs";
+import { readFileSync, writeFileSync, unlinkSync, mkdirSync, existsSync, readdirSync, renameSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import { parse } from "yaml";
@@ -17,6 +17,23 @@ export interface Persona {
 export function initAiCliDir(): void {
   mkdirSync(PERSONAS_DIR, { recursive: true });
   mkdirSync(PERSONAS_HISTORY_DIR, { recursive: true });
+}
+
+/**
+ * Write content to a temporary file then rename to the target path for atomicity.
+ * This prevents data loss if the process crashes during a write.
+ */
+function writeAtomicSync(filepath: string, content: string): void {
+  const tmpPath = `${filepath}.tmp`;
+  try {
+    writeFileSync(tmpPath, content, "utf-8");
+    renameSync(tmpPath, filepath);
+  } catch (err) {
+    if (existsSync(tmpPath)) {
+      try { unlinkSync(tmpPath); } catch { /* ignore cleanup errors */ }
+    }
+    throw err;
+  }
 }
 
 function parsePersonaYaml(raw: string, filepath: string): Persona {
@@ -104,7 +121,7 @@ export function createPersona(name: string): string {
   }
   mkdirSync(PERSONAS_DIR, { recursive: true });
   const template = `name: ${name}\nversion: 1\ndescription: ""\nprompt: |\n  You are a helpful assistant.\n`;
-  writeFileSync(filepath, template, "utf-8");
+  writeAtomicSync(filepath, template);
   return filepath;
 }
 
@@ -127,7 +144,7 @@ export function updatePersona(name: string, newContent: string): void {
   const currentVersion = readVersion(oldRaw);
   const archiveName = `${name}-v${currentVersion || 1}.yml`;
   mkdirSync(PERSONAS_HISTORY_DIR, { recursive: true });
-  writeFileSync(join(PERSONAS_HISTORY_DIR, archiveName), oldRaw, "utf-8");
+  writeAtomicSync(join(PERSONAS_HISTORY_DIR, archiveName), oldRaw);
 
   const nextVersion = currentVersion + 1;
   // Inject or replace version field in new content
@@ -138,7 +155,7 @@ export function updatePersona(name: string, newContent: string): void {
     // Insert after the name line
     updated = newContent.replace(/^(name:.*)$/m, `$1\nversion: ${nextVersion}`);
   }
-  writeFileSync(filepath, updated, "utf-8");
+  writeAtomicSync(filepath, updated);
 }
 
 /**
@@ -203,7 +220,7 @@ export function saveInterviewPersona(name: string, yamlContent: string): string 
   if (existsSync(filepath)) {
     updatePersona(name, yamlContent);
   } else {
-    writeFileSync(filepath, yamlContent, "utf-8");
+    writeAtomicSync(filepath, yamlContent);
   }
   return filepath;
 }
