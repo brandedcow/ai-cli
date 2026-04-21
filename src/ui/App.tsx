@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useMemo } from "react";
-import { Box, Static, useApp, useInput } from "ink";
+import { Box, Static, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
 import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
 import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
@@ -37,6 +37,9 @@ interface AppProps {
 
 export function App({ model, provider, system, persona: initialPersona }: AppProps) {
   const { exit } = useApp();
+  const { stdout } = useStdout();
+  const columns = stdout?.columns ?? 80;
+
   const [items, setItems] = useState<ConversationItem[]>([]);
   const [clearKey, setClearKey] = useState(0);
   const [persona, setPersona] = useState<Persona | undefined>(initialPersona);
@@ -808,7 +811,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
   );
 
   return (
-    <Box key={clearKey} flexDirection="column">
+    <Box key={clearKey} flexDirection="column" width={columns}>
       <Static items={items}>
         {(item, i) =>
           item.kind === "message" ? (

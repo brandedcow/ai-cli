@@ -9,7 +9,7 @@ interface InfoBarProps {
 
 export function InfoBar({ model, provider, persona }: InfoBarProps) {
   return (
-    <Box borderStyle="single" borderColor="gray" paddingX={1} marginBottom={1}>
+    <Box borderStyle="single" borderColor="gray" paddingX={1}>
       <Text bold color="cyan">ai-cli</Text>
       <Text color="gray"> │ </Text>
       <Text color="white">{model}</Text>
@@ -31,7 +31,7 @@ interface InterviewModeBarProps {
 
 export function InterviewModeBar({ name }: InterviewModeBarProps) {
   return (
-    <Box borderStyle="single" borderColor="magenta" paddingX={1} marginBottom={1}>
+    <Box borderStyle="single" borderColor="magenta" paddingX={1}>
       <Text bold color="magenta">persona interview</Text>
       <Text color="gray"> │ </Text>
       <Text color="white">{name}</Text>
