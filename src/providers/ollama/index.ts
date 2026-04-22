@@ -43,11 +43,6 @@ export class OllamaProvider implements Provider {
       finalThought += thinking;
 
       if (toolCalls.length === 0) {
-        if (discussMsg) {
-          currentMessages.push({ role: "user", content: discussMsg });
-          discussMsg = null;
-          continue;
-        }
         break;
       }
 
@@ -71,6 +66,10 @@ export class OllamaProvider implements Provider {
       }
       for (const t of userTexts) {
         currentMessages.push({ role: "user", content: t });
+      }
+
+      if (discussMsg) {
+        break;
       }
     }
 

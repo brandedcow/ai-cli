@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { executeTool, toOllamaTools, getToolsSummary } from "../../tools/index.js";
 import type { ToolStatus } from "../../tools/index.js";
 import type { ToolConfirmAction } from "../../core/chat.js";
 
@@ -30,12 +31,11 @@ vi.mock("../../providers/ollama/api.js", () => ({
   DEFAULT_OLLAMA_MODEL: "gemma4:26b",
 }));
 
-const mockExecuteTool = vi.fn();
 vi.mock("../../tools/index.js", () => ({
   TOOLS: [],
-  executeTool: mockExecuteTool,
-  toOllamaTools: vi.fn().mockReturnValue([]),
-  getToolsSummary: vi.fn().mockReturnValue(""),
+  executeTool: vi.fn(),
+  toOllamaTools: vi.fn(),
+  getToolsSummary: vi.fn(),
 }));
 
 // Suppress process.stdout.write in tests
@@ -79,9 +79,10 @@ function toolStream(toolName: string, inputJson: string) {
 
 describe("streamResponse — Anthropic provider", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    // Default: tool executes successfully. Tests for unknown/error tools override below.
-    mockExecuteTool.mockReturnValue({ ok: true, result: "output" });
+    vi.resetAllMocks();
+    vi.mocked(executeTool).mockReturnValue({ ok: true, result: "output" });
+    vi.mocked(getToolsSummary).mockReturnValue("");
+    vi.mocked(toOllamaTools).mockReturnValue([]);
   });
 
   describe("plain text (no tools)", () => {
@@ -154,7 +155,7 @@ describe("streamResponse — Anthropic provider", () => {
       );
 
       // discuss: stream may be called again for LLM to respond, but tool not executed
-      expect(mockExecuteTool).not.toHaveBeenCalled();
+      expect(vi.mocked(executeTool)).not.toHaveBeenCalled();
     });
 
     it("sends is_error:false to model when approved", async () => {
@@ -182,7 +183,7 @@ describe("streamResponse — Anthropic provider", () => {
     });
 
     it("calls onToolCall with status:error for unknown tool", async () => {
-      mockExecuteTool.mockReturnValue({ ok: false, result: "Unknown tool: nonexistent_tool" });
+      vi.mocked(executeTool).mockReturnValue({ ok: false, result: "Unknown tool: nonexistent_tool" });
       mockStream
         .mockReturnValueOnce(toolStream("nonexistent_tool", "{}"))
         .mockReturnValueOnce(textStream("ok"));
@@ -202,7 +203,7 @@ describe("streamResponse — Anthropic provider", () => {
     });
 
     it("sends is_error:true to model when tool errors", async () => {
-      mockExecuteTool.mockReturnValue({ ok: false, result: "Unknown tool: nonexistent_tool" });
+      vi.mocked(executeTool).mockReturnValue({ ok: false, result: "Unknown tool: nonexistent_tool" });
       mockStream
         .mockReturnValueOnce(toolStream("nonexistent_tool", "{}"))
         .mockReturnValueOnce(textStream("ok"));
@@ -228,14 +229,12 @@ describe("streamResponse — Anthropic provider", () => {
   });
 
   describe("discuss loop — context injection and loop guard", () => {
-    it("injects discuss message into context at the correct position", async () => {
-      // Call 1: LLM proposes tool → user discusses
-      // Call 2: LLM acknowledges tool results (text) → discussMsg injected
-      // Call 3: LLM receives full context including discuss message
+    it("halts the loop when user chooses to discuss", async () => {
+      // LLM proposes tool → user chooses to discuss. 
+      // The provider should halt and not make further LLM calls in this turn.
       mockStream
         .mockReturnValueOnce(toolStream("shell_exec", '{"command":"whoami"}'))
-        .mockReturnValueOnce(textStream("I see you want to discuss that."))
-        .mockReturnValueOnce(textStream("Understood, proceeding differently."));
+        .mockReturnValueOnce(textStream("This should not be reached."));
 
       await streamResponse(
         [{ role: "user", content: "run command" }],
@@ -247,41 +246,13 @@ describe("streamResponse — Anthropic provider", () => {
         async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
       );
 
-      expect(mockStream).toHaveBeenCalledTimes(3);
-
-      const thirdCallMessages = mockStream.mock.calls[2][0].messages as Array<{
-        role: string;
-        content: unknown;
-      }>;
-
-      // [0] original user prompt
-      expect(thirdCallMessages[0]).toMatchObject({ role: "user", content: "run command" });
-      // [1] assistant tool_use proposal
-      expect(thirdCallMessages[1].role).toBe("assistant");
-      expect(
-        (thirdCallMessages[1].content as Array<{ type: string }>).some((b) => b.type === "tool_use")
-      ).toBe(true);
-      // [2] user tool_result (paused)
-      expect(thirdCallMessages[2].role).toBe("user");
-      expect(
-        (thirdCallMessages[2].content as Array<{ type: string }>).some((b) => b.type === "tool_result")
-      ).toBe(true);
-      // [3] discuss injection as fresh user turn
-      const discussEntry = thirdCallMessages[3];
-      expect(discussEntry.role).toBe("user");
-      expect(discussEntry.content as string).toContain("discuss");
-      expect(discussEntry.content as string).toContain("shell_exec");
+      expect(mockStream).toHaveBeenCalledTimes(1);
     });
 
-    it("terminates after MAX_LOOP_ITERATIONS when LLM keeps re-proposing a discussed tool", async () => {
-      // Alternate: odd calls return tool_use, even calls return text
-      // With onToolConfirm always returning "discuss", this would loop forever without the guard
-      let callCount = 0;
+    it("terminates immediately when LLM proposes a tool and user wants to discuss", async () => {
+      // With onToolConfirm returning "discuss", the loop should halt after the first tool proposal.
       mockStream.mockImplementation(() => {
-        callCount++;
-        return callCount % 2 === 1
-          ? toolStream("shell_exec", '{"command":"evil"}')
-          : textStream("ok");
+        return toolStream("shell_exec", '{"command":"evil"}');
       });
 
       await expect(
@@ -296,9 +267,7 @@ describe("streamResponse — Anthropic provider", () => {
         )
       ).resolves.toBeDefined();
 
-      // Loop guard must have fired — capped at MAX_LOOP_ITERATIONS (50) calls
-      expect(mockStream.mock.calls.length).toBeLessThanOrEqual(50);
-      expect(mockStream.mock.calls.length).toBeGreaterThan(1);
+      expect(mockStream.mock.calls.length).toBe(1);
     });
   });
 
@@ -363,7 +332,7 @@ describe("streamResponse — Ollama provider", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStreamOllama.mockResolvedValue({ text: "", thinking: "", toolCalls: [] });
-    mockExecuteTool.mockReturnValue({ ok: true, result: "tool output" });
+    vi.mocked(executeTool).mockReturnValue({ ok: true, result: "tool output" });
   });
 
   it("routes to streamOllama when provider is 'ollama'", async () => {
@@ -414,7 +383,7 @@ describe("streamResponse — Ollama provider", () => {
       async (): Promise<ToolConfirmAction> => ({ action: "allow" })
     );
 
-    expect(mockExecuteTool).toHaveBeenCalledWith("shell_exec", { command: "echo hi" });
+    expect(vi.mocked(executeTool)).toHaveBeenCalledWith("shell_exec", { command: "echo hi" });
     const secondCallMessages = mockStreamOllama.mock.calls[1][0] as Array<{ role: string }>;
     expect(secondCallMessages.some((m) => m.role === "tool")).toBe(true);
   });
@@ -427,7 +396,7 @@ describe("streamResponse — Ollama provider", () => {
 
     const confirmOrder: string[] = [];
     const onToolConfirm = vi.fn(async (): Promise<ToolConfirmAction> => { confirmOrder.push("confirm"); return { action: "allow" }; });
-    mockExecuteTool.mockImplementation(() => { confirmOrder.push("execute"); return { ok: true, result: "out" }; });
+    vi.mocked(executeTool).mockImplementation(() => { confirmOrder.push("execute"); return { ok: true, result: "out" }; });
 
     await streamResponse(
       [{ role: "user", content: "go" }],
@@ -459,7 +428,7 @@ describe("streamResponse — Ollama provider", () => {
       async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
     );
 
-    expect(mockExecuteTool).not.toHaveBeenCalled();
+    expect(vi.mocked(executeTool)).not.toHaveBeenCalled();
     expect(calls[0].status).toBe("denied");
   });
 });
@@ -503,7 +472,7 @@ describe("runAsk", () => {
     mockStreamOllama
       .mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [tc] })
       .mockResolvedValueOnce({ text: "done", thinking: "", toolCalls: [] });
-    mockExecuteTool.mockReturnValue({ ok: true, result: "hi" });
+    vi.mocked(executeTool).mockReturnValue({ ok: true, result: "hi" });
 
     await runAsk("run it", {});
 
@@ -516,7 +485,7 @@ describe("runAsk", () => {
 describe("streamInterview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockExecuteTool.mockReturnValue({ ok: true, result: "output" });
+    vi.mocked(executeTool).mockReturnValue({ ok: true, result: "output" });
   });
 
   it("passes system prompt verbatim to provider without buildSystemPrompt transform", async () => {
