@@ -19,7 +19,7 @@ vi.mock("fs", async (importOriginal) => {
 });
 
 // Import writeAtomicSync AFTER the mock
-import { writeAtomicSync } from "../utils/fs.js";
+import { writeAtomicSync } from "../../utils/fs.js";
 
 describe("utils/fs - writeAtomicSync", () => {
   const testDir = join(tmpdir(), `ai-cli-fs-test-${Math.random().toString(36).slice(2)}`);

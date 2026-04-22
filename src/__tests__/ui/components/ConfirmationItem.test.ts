@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { ConfirmationItem, ConfirmationRecord } from "../../ui/ConfirmationItem.js";
+import { ConfirmationItem, ConfirmationRecord } from "../../../ui/components/ConfirmationItem.js";
 
 describe("ConfirmationItem", () => {
   it("renders an allowed action", () => {

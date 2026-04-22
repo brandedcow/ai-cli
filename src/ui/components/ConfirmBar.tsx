@@ -1,6 +1,6 @@
 import { Box, Text, useInput } from "ink";
-import type { ToolConfirmAction } from "../core/chat.js";
-import { usePicker, PICKER_OPTIONS } from "./hooks/usePicker.js";
+import type { ToolConfirmAction } from "../../core/chat.js";
+import { usePicker, PICKER_OPTIONS } from "../hooks/usePicker.js";
 import { PickerUI } from "./PickerUI.js";
 import { getCommandLabel } from "./ToolCall.js";
 

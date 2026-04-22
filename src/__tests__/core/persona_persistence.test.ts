@@ -26,7 +26,7 @@ import {
   listPersonaHistory,
   PERSONAS_DIR,
   PERSONAS_HISTORY_DIR
-} from "../core/persona.js";
+} from "../../core/persona.js";
 
 describe("Persona Persistence (Atomic Writes)", () => {
   beforeEach(() => {

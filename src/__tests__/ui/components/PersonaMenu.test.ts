@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { PersonaMenu } from "../../ui/PersonaMenu.js";
+import { PersonaMenu } from "../../../ui/components/PersonaMenu.js";
 
 const ITEMS = [
   { name: "concise", description: "Ultra-brief responses" },

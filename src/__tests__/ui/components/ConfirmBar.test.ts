@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { ConfirmBar } from "../../ui/ConfirmBar.js";
+import { ConfirmBar } from "../../../ui/components/ConfirmBar.js";
 
 describe("ConfirmBar", () => {
   it("renders tool name and all options", () => {

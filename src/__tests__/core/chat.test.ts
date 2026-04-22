@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { ToolStatus } from "../tools/index.js";
-import type { ToolConfirmAction } from "../core/chat.js";
+import type { ToolStatus } from "../../tools/index.js";
+import type { ToolConfirmAction } from "../../core/chat.js";
 
 // ---------------------------------------------------------------------------
 // Mock the Anthropic client module before importing chat
@@ -16,7 +16,7 @@ function makeStream(events: object[]) {
 
 const mockStream = vi.fn();
 
-vi.mock("../core/client.js", () => ({
+vi.mock("../../core/client.js", () => ({
   getClient: vi.fn(() => ({
     messages: {
       stream: mockStream,
@@ -25,13 +25,13 @@ vi.mock("../core/client.js", () => ({
 }));
 
 const mockStreamOllama = vi.fn();
-vi.mock("../providers/ollama/api.js", () => ({
+vi.mock("../../providers/ollama/api.js", () => ({
   streamOllama: mockStreamOllama,
   DEFAULT_OLLAMA_MODEL: "gemma4:26b",
 }));
 
 const mockExecuteTool = vi.fn();
-vi.mock("../tools/index.js", () => ({
+vi.mock("../../tools/index.js", () => ({
   TOOLS: [],
   executeTool: mockExecuteTool,
   toOllamaTools: vi.fn().mockReturnValue([]),
@@ -41,7 +41,7 @@ vi.mock("../tools/index.js", () => ({
 // Suppress process.stdout.write in tests
 const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
-const { streamResponse, streamInterview, runAsk } = await import("../core/chat.js");
+const { streamResponse, streamInterview, runAsk } = await import("../../core/chat.js");
 
 // ---------------------------------------------------------------------------
 // Helpers

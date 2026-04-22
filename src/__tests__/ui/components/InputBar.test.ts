@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { InputBar } from "../../ui/InputBar.js";
+import { InputBar } from "../../../ui/components/InputBar.js";
 
 describe("InputBar", () => {
   it("renders prompt symbol ›", () => {

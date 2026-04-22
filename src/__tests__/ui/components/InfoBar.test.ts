@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { InfoBar } from "../../ui/InfoBar.js";
+import { InfoBar } from "../../../ui/components/InfoBar.js";
 
 describe("InfoBar", () => {
   it("shows model name", () => {

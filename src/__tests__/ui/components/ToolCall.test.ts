@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { ToolCall } from "../../ui/ToolCall.js";
+import { ToolCall } from "../../../ui/components/ToolCall.js";
 
 describe("ToolCall", () => {
   it("shows 🟢 for success", () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { Message, StreamingMessage } from "../../ui/Message.js";
+import { Message, StreamingMessage } from "../../../ui/components/Message.js";
 
 describe("Message", () => {
   it("labels user message 'You'", () => {

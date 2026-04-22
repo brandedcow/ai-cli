@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Text } from "ink";
-import type { SlashCommand } from "../core/commands.js";
+import type { SlashCommand } from "../../core/commands.js";
 
 interface SlashCommandMenuProps {
   commands: SlashCommand[];

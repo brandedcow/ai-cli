@@ -8,7 +8,7 @@ vi.mock("fs", async (importOriginal) => {
 });
 
 const { readFileSync } = await import("fs");
-const { FileWriteConfirmBar } = await import("../../ui/FileWriteConfirmBar.js");
+const { FileWriteConfirmBar } = await import("../../../ui/components/FileWriteConfirmBar.js");
 
 describe("FileWriteConfirmBar", () => {
   beforeEach(() => {

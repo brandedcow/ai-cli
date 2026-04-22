@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { ActionBar } from "../../ui/ActionBar.js";
+import { ActionBar } from "../../../ui/components/ActionBar.js";
 
 describe("ActionBar", () => {
   const defaultProps = {

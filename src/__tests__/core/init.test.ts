@@ -17,8 +17,8 @@ vi.mock("fs", async (importOriginal) => {
 });
 
 // Import functions AFTER mock
-import { initAiCliDir } from "../core/persona.js";
-import { initSkillsDir } from "../core/skills.js";
+import { initAiCliDir } from "../../core/persona.js";
+import { initSkillsDir } from "../../core/skills.js";
 
 describe("Initialization", () => {
   beforeEach(() => {

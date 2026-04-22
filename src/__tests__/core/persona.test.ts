@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractPersonaFromLLMOutput } from "../core/persona.js";
+import { extractPersonaFromLLMOutput } from "../../core/persona.js";
 
 describe("extractPersonaFromLLMOutput", () => {
   it("returns null when no <persona> block present", () => {

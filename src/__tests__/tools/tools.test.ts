@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { executeTool, toOllamaTools, getToolsSummary, TOOLS, setSh, setIsMac } from "../tools/index.js";
+import { executeTool, toOllamaTools, getToolsSummary, TOOLS, setSh, setIsMac } from "../../tools/index.js";
 import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";

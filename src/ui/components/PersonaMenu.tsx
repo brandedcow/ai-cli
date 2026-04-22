@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Text } from "ink";
-import type { PersonaMenuItem } from "./hooks/usePersonaMenu.js";
+import type { PersonaMenuItem } from "../hooks/usePersonaMenu.js";
 
 interface PersonaMenuProps {
   items: PersonaMenuItem[];

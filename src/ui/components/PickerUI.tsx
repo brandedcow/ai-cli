@@ -1,5 +1,5 @@
 import { Box, Text } from "ink";
-import type { PickerOption } from "./hooks/usePicker.js";
+import type { PickerOption } from "../hooks/usePicker.js";
 
 interface PickerUIProps {
   options: PickerOption[];

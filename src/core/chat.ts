@@ -3,7 +3,7 @@ import { render } from "ink";
 import { BASE_SYSTEM_PROMPT, buildSystemPrompt, DEFAULT_MODEL } from "./config.js";
 import { DEFAULT_OLLAMA_MODEL } from "../providers/ollama/api.js";
 import { type ToolStatus } from "../tools/index.js";
-import { App } from "../ui/App.js";
+import { App } from "../ui/components/App.js";
 import { getProvider } from "../providers/index.js";
 import { loadPersona, type Persona } from "./persona.js";
 

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../tools/index.js", () => ({
+vi.mock("../../tools/index.js", () => ({
   getToolsSummary: vi.fn().mockReturnValue("\n\nTOOLS_STUB"),
 }));
 
-const { DEFAULT_MODEL, BASE_SYSTEM_PROMPT, MAX_TOKENS, buildSystemPrompt } = await import("../core/config.js");
+const { DEFAULT_MODEL, BASE_SYSTEM_PROMPT, MAX_TOKENS, buildSystemPrompt } = await import("../../core/config.js");
 
 describe("config constants", () => {
   it("DEFAULT_MODEL is a non-empty string", () => {
@@ -45,7 +45,7 @@ describe("buildSystemPrompt", () => {
   });
 
   it("calls getToolsSummary exactly once per call", async () => {
-    const { getToolsSummary } = await import("../tools/index.js");
+    const { getToolsSummary } = await import("../../tools/index.js");
     buildSystemPrompt();
     expect(getToolsSummary).toHaveBeenCalledTimes(1);
   });

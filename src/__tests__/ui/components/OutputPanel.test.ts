@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render } from "ink-testing-library";
-import { OutputPanel } from "../../ui/OutputPanel.js";
+import { OutputPanel } from "../../../ui/components/OutputPanel.js";
 
 describe("OutputPanel", () => {
   it("renders title and content", () => {
