@@ -36,7 +36,13 @@ export function Message({ message }: MessageProps) {
           </Text>
         </Box>
       )}
-      <Text>{message.content}</Text>
+      {isUser ? (
+        <Box backgroundColor="gray" paddingX={1}>
+          <Text color="white">{message.content}</Text>
+        </Box>
+      ) : (
+        <Text>{message.content}</Text>
+      )}
     </Box>
   );
 }
