@@ -63,7 +63,7 @@ describe("App - Chat", () => {
       async (_messages, _model, _system, _provider, onToken) => {
         await new Promise(r => setTimeout(r, 20));
         onToken?.("Hello there", false);
-        return { text: "Hello there", thought: "" };
+        return { text: "Hello there", thought: "", messages: [] };
       }
     );
 

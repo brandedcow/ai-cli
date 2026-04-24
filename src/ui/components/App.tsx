@@ -1,10 +1,9 @@
 import React, { useState, useCallback, useRef, useMemo } from "react";
 import { Box, Static, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
-import { Message, StreamingMessage, type ChatMessage } from "./Message.js";
-import { ToolCall, type ToolCallRecord } from "./ToolCall.js";
+import { StreamingMessage, type ChatMessage } from "./Message.js";
 import { ActionBar } from "./ActionBar.js";
-import { ConfirmationItem, type ConfirmationRecord } from "./ConfirmationItem.js";
+import { EventRenderer } from "./EventRenderer.js";
 import { SlashCommandMenu } from "./SlashCommandMenu.js";
 import { PersonaMenu } from "./PersonaMenu.js";
 import { useSlashMenu } from "../hooks/useSlashMenu.js";
@@ -17,11 +16,8 @@ import { createPersona, removePersona, getPersonaFilePath, saveInterviewPersona,
 import { loadSkill, listSkills, removeSkill, getSkillFilePath, saveSkill, generateSkillStarter, readSkillRaw, type Skill } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
 import type { ToolStatus } from "../../tools/index.js";
-
-type ConversationItem =
-  | { kind: "message"; data: ChatMessage }
-  | { kind: "tool"; data: ToolCallRecord }
-  | { kind: "confirmation"; data: ConfirmationRecord };
+import type { AppEvent } from "../../types/events.js";
+import type { ProviderMessage } from "../../providers/types.js";
 
 interface PersonaCreationState {
   name: string;
@@ -40,7 +36,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
   const { stdout } = useStdout();
   const columns = stdout?.columns ?? 80;
 
-  const [items, setItems] = useState<ConversationItem[]>([]);
+  const [events, setEvents] = useState<AppEvent[]>([]);
   const [clearKey, setClearKey] = useState(0);
   const [persona, setPersona] = useState<Persona | undefined>(initialPersona);
 
@@ -59,8 +55,8 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
     null,
   );
   const pendingConfirmRef = useRef<{ name: string; input: Record<string, unknown> } | null>(null);
-  // Keep a ref in sync so the async callback always sees current messages
-  const messagesRef = useRef<ChatMessage[]>([]);
+  // Holds the full provider-native message history for LLM context across turns.
+  const llmMessagesRef = useRef<ProviderMessage[]>([]);
 
   const [skillItems, setSkillItems] = useState<{ name: string; description?: string }[]>(() =>
     listSkills().map((name) => {
@@ -127,13 +123,16 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
     const pending = pendingConfirmRef.current;
     setPendingConfirm(null);
     if (pending) {
-      const record: ConfirmationRecord = {
-        name: pending.name,
-        input: pending.input,
-        action: result.action,
-        text: "text" in result ? result.text : undefined,
-      };
-      setItems((prev) => [...prev, { kind: "confirmation", data: record }]);
+      setEvents((prev) => [
+        ...prev,
+        {
+          type: "confirmation",
+          name: pending.name,
+          input: pending.input,
+          action: result.action,
+          text: "text" in result ? result.text : undefined,
+        },
+      ]);
     }
     confirmResolveRef.current?.(result);
     confirmResolveRef.current = null;
@@ -153,23 +152,21 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       result: string,
       status: ToolStatus,
     ) => {
-      setItems((prev) => [
+      setEvents((prev) => [
         ...prev,
-        { kind: "tool", data: { name, input, result, status } },
+        { type: "tool_call", name, input, result, status },
       ]);
-      // Update history ref with tool interactions
-      const assistantCall: ChatMessage = {
-        role: "assistant",
-        content: `[tool_use: ${name}]`, // Minimal representation for context
-      };
-      const toolResult: ChatMessage = {
-        role: "assistant", // Using assistant/user roles as simple text for history
-        content: `[tool_result: ${name}] ${result}`,
-      };
-      messagesRef.current = [...messagesRef.current, assistantCall, toolResult];
     },
     [],
   );
+
+  const onAssistantTurn = useCallback((thought: string, text: string) => {
+    // Commit the intermediate turn's content before tools run, then clear streaming state.
+    setStreamingContent("");
+    setStreamingThought("");
+    if (thought) setEvents((prev) => [...prev, { type: "thinking", text: thought }]);
+    if (text) setEvents((prev) => [...prev, { type: "assistant", text }]);
+  }, []);
 
   const runInterviewTurn = useCallback(
     async (messages: ChatMessage[], personaName: string) => {
@@ -185,7 +182,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
 
       if (reply) {
         const assistantMsg: ChatMessage = { role: "assistant", content: reply };
-        setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+        setEvents((prev) => [...prev, { type: "assistant", text: reply }]);
 
         const extracted = extractPersonaFromLLMOutput(reply);
         if (extracted) {
@@ -194,25 +191,16 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
             setPersona(extracted.persona);
             personaCreationRef.current = null;
             setPersonaCreation(null);
-            setItems((prev) => [
+            setEvents((prev) => [
               ...prev,
-              {
-                kind: "message",
-                data: { role: "assistant", content: `Persona "${personaName}" created at ${filepath} and activated.` },
-              },
+              { type: "assistant", text: `Persona "${personaName}" created at ${filepath} and activated.` },
             ]);
           } catch (err) {
             personaCreationRef.current = null;
             setPersonaCreation(null);
-            setItems((prev) => [
+            setEvents((prev) => [
               ...prev,
-              {
-                kind: "message",
-                data: {
-                  role: "assistant",
-                  content: `Interview complete but failed to save: ${err instanceof Error ? err.message : String(err)}`,
-                },
-              },
+              { type: "assistant", text: `Interview complete but failed to save: ${err instanceof Error ? err.message : String(err)}` },
             ]);
           }
         } else {
@@ -259,26 +247,14 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         saveSkill(name, content);
         refreshSkills();
         const filePath = getSkillFilePath(name);
-        setItems((prev) => [
+        setEvents((prev) => [
           ...prev,
-          {
-            kind: "message",
-            data: {
-              role: "assistant",
-              content: `Skill "${name}" created at ${filePath}\nInvoke with /${name}`,
-            },
-          },
+          { type: "assistant", text: `Skill "${name}" created at ${filePath}\nInvoke with /${name}` },
         ]);
       } catch (err) {
-        setItems((prev) => [
+        setEvents((prev) => [
           ...prev,
-          {
-            kind: "message",
-            data: {
-              role: "assistant",
-              content: `Failed to save skill: ${err instanceof Error ? err.message : String(err)}`,
-            },
-          },
+          { type: "assistant", text: `Failed to save skill: ${err instanceof Error ? err.message : String(err)}` },
         ]);
       }
 
@@ -293,16 +269,12 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
     async (skill: Skill, args: string) => {
       const effectiveContent = args ? `${skill.prompt}\n\n${args}` : skill.prompt;
 
-      const displayMsg: ChatMessage = { role: "user", content: `/${skill.name}${args ? ` ${args}` : ""}` };
-      setItems((prev) => [...prev, { kind: "message", data: displayMsg }]);
+      setEvents((prev) => [...prev, { type: "user", text: `/${skill.name}${args ? ` ${args}` : ""}` }]);
 
-      const userMsg: ChatMessage = { role: "user", content: effectiveContent };
-      messagesRef.current = [...messagesRef.current, userMsg];
+      llmMessagesRef.current = [...llmMessagesRef.current, { role: "user", content: effectiveContent }];
 
-      const apiMessages = messagesRef.current.map((m) => ({ role: m.role, content: m.content }));
-
-      const { text: reply, thought } = await streamResponse(
-        apiMessages,
+      const { text: reply, thought, messages: updatedMessages } = await streamResponse(
+        llmMessagesRef.current,
         model,
         system,
         provider,
@@ -316,12 +288,13 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         onToolCall,
         onToolConfirm,
         persona,
+        onAssistantTurn,
       );
 
+      llmMessagesRef.current = updatedMessages;
       if (reply) {
-        const assistantMsg: ChatMessage = { role: "assistant", content: reply, thought };
-        messagesRef.current = [...messagesRef.current, assistantMsg];
-        setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+        if (thought) setEvents((prev) => [...prev, { type: "thinking", text: thought }]);
+        setEvents((prev) => [...prev, { type: "assistant", text: reply }]);
       }
       setStreamingContent("");
       setStreamingThought("");
@@ -332,86 +305,46 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
 
   const handleSlashCommand = useCallback(
     (commandName: string, args: string = "") => {
+      const pushMsg = (text: string) =>
+        setEvents((prev) => [...prev, { type: "assistant", text }]);
+
       switch (commandName) {
         case "exit":
           exit();
           break;
         case "clear":
-          // Clear terminal immediately
           console.clear();
           process.stdout.write("\x1B[3J\x1B[H");
-
-          messagesRef.current = [];
-          setItems([
-            {
-              kind: "message",
-              data: {
-                role: "assistant",
-                content: "Conversation history cleared.",
-              },
-            },
-          ]);
+          llmMessagesRef.current = [];
+          setEvents([{ type: "assistant", text: "Conversation history cleared." }]);
           setClearKey((k) => k + 1);
           break;
-        case "help": {
-          const msg: ChatMessage = {
-            role: "assistant",
-            content: ALL_COMMANDS.map(
-              (c) => `/${c.name} — ${c.description}`,
-            ).join("\n"),
-          };
-          setItems((prev) => [...prev, { kind: "message", data: msg }]);
+        case "help":
+          pushMsg(ALL_COMMANDS.map((c) => `/${c.name} — ${c.description}`).join("\n"));
           break;
-        }
-        case "model": {
-          const msg: ChatMessage = {
-            role: "assistant",
-            content: `Model: ${model}\nProvider: ${provider}`,
-          };
-          setItems((prev) => [...prev, { kind: "message", data: msg }]);
+        case "model":
+          pushMsg(`Model: ${model}\nProvider: ${provider}`);
           break;
-        }
-        case "tools": {
-          const msg: ChatMessage = {
-            role: "assistant",
-            content: getToolsDisplay(),
-          };
-          setItems((prev) => [...prev, { kind: "message", data: msg }]);
+        case "tools":
+          pushMsg(getToolsDisplay());
           break;
-        }
         case "persona": {
           const parts = args.trim().split(/\s+/);
           const sub = parts[0]?.toLowerCase();
           const name = parts.slice(1).join(" ").trim();
 
           if (sub === "use") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona use <name>" } }]);
-              break;
-            }
+            if (!name) { pushMsg("Usage: /persona use <name>"); break; }
             try {
               const next = loadPersona(name);
               setPersona(next);
-              const msg: ChatMessage = {
-                role: "assistant",
-                content: `Persona switched to "${next.name}".${next.prompt ? `\n${next.prompt}` : ""}`,
-              };
-              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+              pushMsg(`Persona switched to "${next.name}".${next.prompt ? `\n${next.prompt}` : ""}`);
             } catch (err) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+              pushMsg(String(err instanceof Error ? err.message : err));
             }
           } else if (sub === "add") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona add <name>" } }]);
-              break;
-            }
-            setItems((prev) => [
-              ...prev,
-              {
-                kind: "message",
-                data: { role: "assistant", content: `Starting persona interview for "${name}". Type /cancel to abort.` },
-              },
-            ]);
+            if (!name) { pushMsg("Usage: /persona add <name>"); break; }
+            pushMsg(`Starting persona interview for "${name}". Type /cancel to abort.`);
             const initialState: PersonaCreationState = { name, interviewMessages: [] };
             personaCreationRef.current = initialState;
             setPersonaCreation(initialState);
@@ -420,47 +353,28 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
             setStreamingThought("");
             void runInterviewTurn([], name);
           } else if (sub === "edit") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona edit <name>" } }]);
-              break;
-            }
+            if (!name) { pushMsg("Usage: /persona edit <name>"); break; }
             try {
               const p = loadPersona(name);
               const filepath = getPersonaFilePath(name);
               const content = `# Persona: ${p.name}\n# File: ${filepath}\n\nname: ${p.name}\n${p.description !== undefined ? `description: "${p.description}"\n` : ""}prompt: |\n  ${p.prompt.replace(/\n/g, "\n  ")}`;
-              const msg: ChatMessage = {
-                role: "assistant",
-                content: `Persona file for "${name}":\n\n${content}\n\nAsk me to make changes and I'll show you the updated YAML to save.`,
-              };
-              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+              pushMsg(`Persona file for "${name}":\n\n${content}\n\nAsk me to make changes and I'll show you the updated YAML to save.`);
             } catch (err) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+              pushMsg(String(err instanceof Error ? err.message : err));
             }
           } else if (sub === "remove") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /persona remove <name>" } }]);
-              break;
-            }
+            if (!name) { pushMsg("Usage: /persona remove <name>"); break; }
             try {
               removePersona(name);
               if (persona?.name === name) setPersona(undefined);
-              const msg: ChatMessage = {
-                role: "assistant",
-                content: `Persona "${name}" removed.`,
-              };
-              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+              pushMsg(`Persona "${name}" removed.`);
             } catch (err) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+              pushMsg(String(err instanceof Error ? err.message : err));
             }
           } else {
-            // No subcommand or unknown — list personas
             const names = listPersonas();
             if (names.length === 0) {
-              const msg: ChatMessage = {
-                role: "assistant",
-                content: `No personas found in ~/.ai-cli/personas/\n\nCreate one with: /persona add <name>`,
-              };
-              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+              pushMsg(`No personas found in ~/.ai-cli/personas/\n\nCreate one with: /persona add <name>`);
             } else {
               const lines = names.map((n) => {
                 const star = persona?.name === n ? "* " : "  ";
@@ -472,11 +386,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
                   return `${star}${n}`;
                 }
               });
-              const msg: ChatMessage = {
-                role: "assistant",
-                content: `Available personas:\n${lines.join("\n")}\n\nCommands: /persona use <name> | /persona add <name> | /persona edit <name> | /persona remove <name>`,
-              };
-              setItems((prev) => [...prev, { kind: "message", data: msg }]);
+              pushMsg(`Available personas:\n${lines.join("\n")}\n\nCommands: /persona use <name> | /persona add <name> | /persona edit <name> | /persona remove <name>`);
             }
           }
           break;
@@ -487,14 +397,8 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           const name = parts.slice(1).join(" ").trim();
 
           if (sub === "add") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /skill add <name>" } }]);
-              break;
-            }
-            setItems((prev) => [
-              ...prev,
-              { kind: "message", data: { role: "assistant", content: `Generating skill "${name}"...` } },
-            ]);
+            if (!name) { pushMsg("Usage: /skill add <name>"); break; }
+            pushMsg(`Generating skill "${name}"...`);
             setIsLoading(true);
             setStreamingContent("");
             setStreamingThought("");
@@ -502,10 +406,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           } else if (sub === "list" || !sub) {
             const names = listSkills();
             if (names.length === 0) {
-              setItems((prev) => [
-                ...prev,
-                { kind: "message", data: { role: "assistant", content: `No skills found in ~/.ai-cli/skills/\n\nCreate one with: /skill add <name>` } },
-              ]);
+              pushMsg(`No skills found in ~/.ai-cli/skills/\n\nCreate one with: /skill add <name>`);
             } else {
               const lines = names.map((n) => {
                 try {
@@ -516,58 +417,28 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
                   return `  ${n}`;
                 }
               });
-              setItems((prev) => [
-                ...prev,
-                {
-                  kind: "message",
-                  data: {
-                    role: "assistant",
-                    content: `Available skills:\n${lines.join("\n")}\n\nInvoke with /<name> [args] or manage with /skill add|edit|remove <name>`,
-                  },
-                },
-              ]);
+              pushMsg(`Available skills:\n${lines.join("\n")}\n\nInvoke with /<name> [args] or manage with /skill add|edit|remove <name>`);
             }
           } else if (sub === "edit") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /skill edit <name>" } }]);
-              break;
-            }
+            if (!name) { pushMsg("Usage: /skill edit <name>"); break; }
             try {
               const filepath = getSkillFilePath(name);
               const raw = readSkillRaw(name);
-              setItems((prev) => [
-                ...prev,
-                {
-                  kind: "message",
-                  data: {
-                    role: "assistant",
-                    content: `Skill file for "${name}" (${filepath}):\n\n${raw}`,
-                  },
-                },
-              ]);
+              pushMsg(`Skill file for "${name}" (${filepath}):\n\n${raw}`);
             } catch (err) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+              pushMsg(String(err instanceof Error ? err.message : err));
             }
           } else if (sub === "remove") {
-            if (!name) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: "Usage: /skill remove <name>" } }]);
-              break;
-            }
+            if (!name) { pushMsg("Usage: /skill remove <name>"); break; }
             try {
               removeSkill(name);
               refreshSkills();
-              setItems((prev) => [
-                ...prev,
-                { kind: "message", data: { role: "assistant", content: `Skill "${name}" removed.` } },
-              ]);
+              pushMsg(`Skill "${name}" removed.`);
             } catch (err) {
-              setItems((prev) => [...prev, { kind: "message", data: { role: "assistant", content: String(err instanceof Error ? err.message : err) } }]);
+              pushMsg(String(err instanceof Error ? err.message : err));
             }
           } else {
-            setItems((prev) => [
-              ...prev,
-              { kind: "message", data: { role: "assistant", content: "Usage: /skill add|list|edit|remove [name]" } },
-            ]);
+            pushMsg("Usage: /skill add|list|edit|remove [name]");
           }
           break;
         }
@@ -722,10 +593,10 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           personaCreationRef.current = null;
           setPersonaCreation(null);
           setInputValue("");
-          setItems((prev) => [
+          setEvents((prev) => [
             ...prev,
-            { kind: "message", data: { role: "user", content: "/cancel" } },
-            { kind: "message", data: { role: "assistant", content: "Persona interview cancelled." } },
+            { type: "user", text: "/cancel" },
+            { type: "assistant", text: "Persona interview cancelled." },
           ]);
           return;
         }
@@ -736,7 +607,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         setStreamingThought("");
 
         const userMsg: ChatMessage = { role: "user", content: trimmed };
-        setItems((prev) => [...prev, { kind: "message", data: userMsg }]);
+        setEvents((prev) => [...prev, { type: "user", text: trimmed }]);
 
         const updated = [...interviewMessages, userMsg];
         personaCreationRef.current = { name, interviewMessages: updated };
@@ -765,20 +636,11 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       setStreamingContent("");
       setStreamingThought("");
 
-      // Display what the user typed
-      const displayMsg: ChatMessage = { role: "user", content: trimmed };
-      setItems((prev) => [...prev, { kind: "message", data: displayMsg }]);
+      setEvents((prev) => [...prev, { type: "user", text: trimmed }]);
+      llmMessagesRef.current = [...llmMessagesRef.current, { role: "user", content: trimmed }];
 
-      const userMsg: ChatMessage = { role: "user", content: trimmed };
-      messagesRef.current = [...messagesRef.current, userMsg];
-
-      const apiMessages = messagesRef.current.map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
-      const { text: reply, thought } = await streamResponse(
-        apiMessages,
+      const { text: reply, thought, messages: updatedMessages } = await streamResponse(
+        llmMessagesRef.current,
         model,
         system,
         provider,
@@ -792,36 +654,25 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         onToolCall,
         onToolConfirm,
         persona,
+        onAssistantTurn,
       );
 
+      llmMessagesRef.current = updatedMessages;
       if (reply) {
-        const assistantMsg: ChatMessage = {
-          role: "assistant",
-          content: reply,
-          thought,
-        };
-        messagesRef.current = [...messagesRef.current, assistantMsg];
-        setItems((prev) => [...prev, { kind: "message", data: assistantMsg }]);
+        if (thought) setEvents((prev) => [...prev, { type: "thinking", text: thought }]);
+        setEvents((prev) => [...prev, { type: "assistant", text: reply }]);
       }
       setStreamingContent("");
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, persona, exit, onToolConfirm, handleSlashCommand, onToolCall, runInterviewTurn],
+    [model, system, provider, persona, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn],
   );
 
   return (
     <Box key={clearKey} flexDirection="column" width={columns}>
-      <Static items={items}>
-        {(item, i) =>
-          item.kind === "message" ? (
-            <Message key={i} message={item.data} />
-          ) : item.kind === "tool" ? (
-            <ToolCall key={i} record={item.data} />
-          ) : (
-            <ConfirmationItem key={i} record={item.data} />
-          )
-        }
+      <Static items={events}>
+        {(event, i) => <EventRenderer key={i} event={event} />}
       </Static>
       {isLoading && (
         <StreamingMessage

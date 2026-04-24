@@ -26,8 +26,10 @@ export async function streamResponse(
   onToolConfirm?: (
     name: string,
     input: Record<string, unknown>
-  ) => Promise<import("../providers/types.js").ToolConfirmAction>,  persona?: Persona
-): Promise<{ text: string; thought: string }> {
+  ) => Promise<import("../providers/types.js").ToolConfirmAction>,
+  persona?: Persona,
+  onAssistantTurn?: (thought: string, text: string) => void
+): Promise<import("../providers/types.js").StreamResult> {
   const finalSystem = buildSystemPrompt(system, persona);
   return getProvider(provider).stream(
     messages as Parameters<ReturnType<typeof getProvider>["stream"]>[0],
@@ -35,7 +37,8 @@ export async function streamResponse(
     finalSystem,
     onToken,
     onToolCall,
-    onToolConfirm
+    onToolConfirm,
+    onAssistantTurn
   );
 }
 

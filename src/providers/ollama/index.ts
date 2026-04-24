@@ -20,7 +20,8 @@ export class OllamaProvider implements Provider {
     onToolConfirm?: (
       name: string,
       input: Record<string, unknown>
-    ) => Promise<ToolConfirmAction>
+    ) => Promise<ToolConfirmAction>,
+    onAssistantTurn?: (thought: string, text: string) => void
   ): Promise<StreamResult> {
     let currentMessages = [...messages] as unknown as OllamaMessage[];
     let finalText = "";
@@ -39,12 +40,14 @@ export class OllamaProvider implements Provider {
         onToken
       );
 
-      finalText += text;
-      finalThought += thinking;
-
       if (toolCalls.length === 0) {
+        finalText = text;
+        finalThought = thinking;
         break;
       }
+
+      // Notify the UI that this intermediate turn's thinking+text is complete, before tools run.
+      onAssistantTurn?.(thinking, text);
 
       currentMessages.push({ role: "assistant", content: text, tool_calls: toolCalls });
 
@@ -73,6 +76,6 @@ export class OllamaProvider implements Provider {
       }
     }
 
-    return { text: finalText, thought: finalThought };
+    return { text: finalText, thought: finalThought, messages: currentMessages as unknown as ProviderMessage[] };
   }
 }

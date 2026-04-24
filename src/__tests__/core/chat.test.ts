@@ -353,6 +353,7 @@ describe("streamResponse — Ollama provider", () => {
       .mockResolvedValueOnce({ text: "part1", thinking: "", toolCalls: [tc] })
       .mockResolvedValueOnce({ text: "part2", thinking: "", toolCalls: [] });
 
+    const intermediateTexts: string[] = [];
     const { text } = await streamResponse(
       [{ role: "user", content: "do it" }],
       "gemma4:26b",
@@ -360,11 +361,15 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       undefined,
-      async (): Promise<ToolConfirmAction> => ({ action: "allow" })
+      async (): Promise<ToolConfirmAction> => ({ action: "allow" }),
+      undefined,
+      (_thought, t) => { intermediateTexts.push(t); }
     );
 
     expect(mockStreamOllama).toHaveBeenCalledTimes(2);
-    expect(text).toBe("part1part2");
+    // Intermediate turn text arrives via onAssistantTurn; final turn text is the return value.
+    expect(intermediateTexts).toEqual(["part1"]);
+    expect(text).toBe("part2");
   });
 
   it("executes tool and appends result to messages", async () => {

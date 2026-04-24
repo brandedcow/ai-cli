@@ -26,7 +26,8 @@ export class AnthropicProvider implements Provider {
     onToolConfirm?: (
       name: string,
       input: Record<string, unknown>
-    ) => Promise<ToolConfirmAction>
+    ) => Promise<ToolConfirmAction>,
+    onAssistantTurn?: (thought: string, text: string) => void
   ): Promise<StreamResult> {
     const client = getClient();
     let currentMessages = [...messages] as Anthropic.MessageParam[];
@@ -40,6 +41,8 @@ export class AnthropicProvider implements Provider {
 
       const blocks: Block[] = [];
       let stopReason = "";
+      let iterText = "";
+      let iterThought = "";
 
       const stream = client.messages.stream({
         model,
@@ -64,11 +67,11 @@ export class AnthropicProvider implements Provider {
           if (!block) continue;
           if (event.delta.type === "text_delta" && block.type === "text") {
             block.text += event.delta.text;
-            finalText += event.delta.text;
+            iterText += event.delta.text;
             onToken ? onToken(event.delta.text, false) : process.stdout.write(event.delta.text);
           } else if (event.delta.type === "thinking_delta" && block.type === "thinking") {
             block.thinking += event.delta.thinking;
-            finalThought += event.delta.thinking;
+            iterThought += event.delta.thinking;
             onToken ? onToken(event.delta.thinking, true) : process.stdout.write(event.delta.thinking);
           } else if (event.delta.type === "input_json_delta" && block.type === "tool_use") {
             block.inputJson += event.delta.partial_json;
@@ -80,8 +83,13 @@ export class AnthropicProvider implements Provider {
 
       if (stopReason !== "tool_use") {
         if (!onToken) process.stdout.write("\n");
+        finalText = iterText;
+        finalThought = iterThought;
         break;
       }
+
+      // Notify the UI that this intermediate turn's thinking+text is complete, before tools run.
+      onAssistantTurn?.(iterThought, iterText);
 
       // Build assistant message preserving all content blocks
       const assistantContent = blocks
@@ -143,6 +151,6 @@ export class AnthropicProvider implements Provider {
       ];
     }
 
-    return { text: finalText, thought: finalThought };
+    return { text: finalText, thought: finalThought, messages: currentMessages as unknown as ProviderMessage[] };
   }
 }

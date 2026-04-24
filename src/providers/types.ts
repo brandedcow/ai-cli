@@ -7,6 +7,8 @@ export type ToolConfirmAction =
 export interface StreamResult {
   text: string;
   thought: string;
+  /** Full message history after the loop, in provider-native format. Use this as input for the next turn. */
+  messages: ProviderMessage[];
 }
 
 export interface Provider {
@@ -24,7 +26,9 @@ export interface Provider {
     onToolConfirm?: (
       name: string,
       input: Record<string, unknown>
-    ) => Promise<ToolConfirmAction>
+    ) => Promise<ToolConfirmAction>,
+    /** Fired after each intermediate assistant turn (one that ends in tool_use), before tools execute. */
+    onAssistantTurn?: (thought: string, text: string) => void
   ): Promise<StreamResult>;
 }
 
