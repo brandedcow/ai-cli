@@ -31,7 +31,7 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 | `context.ts` | `ContextManager` class — owns segment toggle state, token estimation (char/4), `buildSystemPrompt()`, `getUsage()`, `trimHistory()` |
 | `persona.ts` | YAML personas in `~/.ai-cli/personas/` — create/edit/persist with history and LLM interview mode |
 | `skills.ts` | Markdown skill prompts in `~/.ai-cli/skills/` — injected into system prompt |
-| `commands.ts` | Slash command definitions (`/help`, `/clear`, `/model`, `/persona`, `/skill`, `/tools`, `/exit`) |
+| `commands.ts` | Slash command definitions (`/help`, `/clear`, `/model`, `/persona`, `/skill`, `/context`, `/tools`, `/exit`) |
 
 ### Providers (`src/providers/`)
 
@@ -52,7 +52,7 @@ Key safety rules:
 
 React/ink terminal UI. `App.tsx` owns all state: chat history (`AppEvent[]` from `src/types/events.ts`), streaming text, tool call confirmations, persona/skill/context menus, slash command menu. `EventRenderer.tsx` renders the `AppEvent` union type into the appropriate component. Streaming content (text + thinking blocks) renders in real-time. Key sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`, `OutputPanel.tsx`, `ActionBar.tsx`, `ContextMenu.tsx`. Custom hooks in `hooks/` handle menu navigation (`usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`, `useContextMenu`).
 
-`App.tsx` holds `ContextManager` in a `useRef` and `contextUsage: ContextUsage` in `useState`. Usage refreshes when `isLoading` flips false (turn boundary) or on segment toggle. `InfoBar` renders a scalable usage bar (left) + model/persona (right). `/context` opens `ContextMenu` for segment toggles and history trimming.
+`App.tsx` holds `ContextManager` in a `useRef` and `contextUsage: ContextUsage` in `useState`. Usage refreshes when `isLoading` flips false (turn boundary) or on segment toggle. `InfoBar` renders a scalable usage bar (left) + model/persona (right). `/context` opens `ContextMenu` for segment toggles and history trimming. `PickerUI.tsx` is a shared generic picker component used by multiple menus; `ConfirmationItem.tsx` is a shared styled confirmation row. `FileMenu.tsx` + `useFileMenu` hook implement `@`-triggered fuzzy file picker — typing `@` in the input scans cwd via `scanFiles()` and shows a filterable list.
 
 ### Data Flow
 
@@ -62,6 +62,7 @@ User input → `App.tsx` → provider `stream()` → text/thinking/tool_use even
 
 - `paths.ts` — `isSafePath()` for write-path validation
 - `fs.ts` — `writeAtomicSync()` for crash-safe file writes
+- `files.ts` — `scanFiles(cwd)` walks the directory tree (skips `node_modules`, `.git`, binaries, files >100 KB) and returns `FileEntry[]`; `inferLanguage(filePath)` maps extension → language string for syntax highlighting
 
 ## Environment
 
