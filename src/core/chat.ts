@@ -83,7 +83,8 @@ export async function streamResponse(
     name: string,
     input: Record<string, unknown>
   ) => Promise<import("../providers/types.js").ToolConfirmAction>,
-  onAssistantTurn?: (thought: string, text: string) => void
+  onAssistantTurn?: (thought: string, text: string) => void,
+  signal?: AbortSignal
 ): Promise<import("../providers/types.js").StreamResult> {
   return getProvider(provider).stream(
     messages as Parameters<ReturnType<typeof getProvider>["stream"]>[0],
@@ -92,7 +93,8 @@ export async function streamResponse(
     onToken,
     onToolCall,
     onToolConfirm,
-    onAssistantTurn
+    onAssistantTurn,
+    signal
   );
 }
 
@@ -102,6 +104,7 @@ export async function streamInterview(
   systemPrompt: string,
   provider: string,
   onToken?: (token: string, isThinking: boolean) => void,
+  signal?: AbortSignal
 ): Promise<{ text: string; thought: string }> {
   return getProvider(provider).stream(
     messages as Parameters<ReturnType<typeof getProvider>["stream"]>[0],
@@ -110,6 +113,8 @@ export async function streamInterview(
     onToken,
     undefined,
     undefined,
+    undefined,
+    signal
   );
 }
 

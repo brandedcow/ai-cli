@@ -373,6 +373,7 @@ describe("App - Persona Interview", () => {
       "mock interview prompt",
       "anthropic",
       expect.any(Function),
+      expect.any(AbortSignal),
     );
   });
 

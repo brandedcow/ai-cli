@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { readFileSync } from "fs";
 import { resolve } from "path";
-import { Box, Static, useApp, useInput, useStdout } from "ink";
+import { Box, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
 import { StreamingMessage, type ChatMessage } from "./Message.js";
 import { ActionBar } from "./ActionBar.js";
@@ -45,7 +45,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const columns = stdout?.columns ?? 80;
 
   const [events, setEvents] = useState<AppEvent[]>([]);
-  const [clearKey, setClearKey] = useState(0);
   const [persona, setPersona] = useState<Persona | undefined>(initialPersona);
 
   const [streamingContent, setStreamingContent] = useState("");
@@ -65,6 +64,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const pendingConfirmRef = useRef<{ name: string; input: Record<string, unknown> } | null>(null);
   // Holds the full provider-native message history for LLM context across turns.
   const llmMessagesRef = useRef<ProviderMessage[]>([]);
+
+  // Cancel support
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const eventsSnapshotRef = useRef<number>(0);
+  const llmSnapshotRef = useRef<ProviderMessage[]>([]);
+  const inputSnapshotRef = useRef<string>("");
 
   // Context management
   const contextManagerRef = useRef<ContextManager>(contextManager);
@@ -163,6 +168,22 @@ export function App({ model, provider, persona: initialPersona, contextManager }
     confirmResolveRef.current = null;
   }, []);
 
+  const handleCancel = useCallback(() => {
+    abortControllerRef.current?.abort();
+    confirmResolveRef.current?.({ action: "decline" });
+    confirmResolveRef.current = null;
+    pendingConfirmRef.current = null;
+    setEvents((prev) => prev.slice(0, eventsSnapshotRef.current));
+    llmMessagesRef.current = llmSnapshotRef.current;
+    setInputValue(inputSnapshotRef.current);
+    setStreamingContent("");
+    setStreamingThought("");
+    setIsLoading(false);
+    setPendingConfirm(null);
+    personaCreationRef.current = null;
+    setPersonaCreation(null);
+  }, []);
+
   const handleChange = useCallback(
     (value: string) => {
       if (value.includes("@")) {
@@ -198,7 +219,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   }, []);
 
   const runInterviewTurn = useCallback(
-    async (messages: ChatMessage[], personaName: string) => {
+    async (messages: ChatMessage[], personaName: string, signal?: AbortSignal) => {
       const { text: reply } = await streamInterview(
         messages.map((m) => ({ role: m.role, content: m.content })),
         model,
@@ -207,7 +228,10 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         (token, isThinking) => {
           if (!isThinking) setStreamingContent((prev) => prev + token);
         },
+        signal,
       );
+
+      if (signal?.aborted) return;
 
       if (reply) {
         const assistantMsg: ChatMessage = { role: "assistant", content: reply };
@@ -247,7 +271,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   );
 
   const runSkillGeneration = useCallback(
-    async (name: string) => {
+    async (name: string, signal?: AbortSignal) => {
       const systemPrompt = `You are a skill prompt generator for an AI CLI tool. Given a skill name, output ONLY a concise prompt body (3–6 sentences) that will be prepended to the user's next message. The prompt should give the AI specific instructions for that task. Output nothing else — no markdown headers, no frontmatter, no explanation.`;
       let body = "";
       try {
@@ -259,7 +283,9 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           (token, isThinking) => {
             if (!isThinking) setStreamingContent((prev) => prev + token);
           },
+          signal,
         );
+        if (signal?.aborted) return;
         body = text.trim();
       } catch {
         body = generateSkillStarter(name).split("---\n\n")[1]?.trim() ?? "";
@@ -295,7 +321,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   );
 
   const runSkillExecution = useCallback(
-    async (skill: Skill, args: string) => {
+    async (skill: Skill, args: string, signal?: AbortSignal) => {
       const effectiveContent = args ? `${skill.prompt}\n\n${args}` : skill.prompt;
 
       setEvents((prev) => [...prev, { type: "user", text: `/${skill.name}${args ? ` ${args}` : ""}` }]);
@@ -317,7 +343,10 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         onToolCall,
         onToolConfirm,
         onAssistantTurn,
+        signal,
       );
+
+      if (signal?.aborted) return;
 
       llmMessagesRef.current = updatedMessages;
       if (reply) {
@@ -359,7 +388,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           llmMessagesRef.current = [];
           setContextUsage(contextManagerRef.current.getUsage([]));
           setEvents([{ type: "assistant", text: "Conversation history cleared." }]);
-          setClearKey((k) => k + 1);
           break;
         case "context":
           if (!isLoading) contextMenu.open();
@@ -395,10 +423,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
             const initialState: PersonaCreationState = { name, interviewMessages: [] };
             personaCreationRef.current = initialState;
             setPersonaCreation(initialState);
+            eventsSnapshotRef.current = events.length + 1; // +1 for the pushMsg event
+            llmSnapshotRef.current = [...llmMessagesRef.current];
+            inputSnapshotRef.current = "";
+            abortControllerRef.current = new AbortController();
             setIsLoading(true);
             setStreamingContent("");
             setStreamingThought("");
-            void runInterviewTurn([], name);
+            void runInterviewTurn([], name, abortControllerRef.current.signal);
           } else if (sub === "edit") {
             if (!name) { pushMsg("Usage: /persona edit <name>"); break; }
             try {
@@ -450,10 +482,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           if (sub === "add") {
             if (!name) { pushMsg("Usage: /skill add <name>"); break; }
             pushMsg(`Generating skill "${name}"...`);
+            eventsSnapshotRef.current = events.length + 1; // +1 for the pushMsg event
+            llmSnapshotRef.current = [...llmMessagesRef.current];
+            inputSnapshotRef.current = "";
+            abortControllerRef.current = new AbortController();
             setIsLoading(true);
             setStreamingContent("");
             setStreamingThought("");
-            void runSkillGeneration(name);
+            void runSkillGeneration(name, abortControllerRef.current.signal);
           } else if (sub === "list" || !sub) {
             const names = listSkills();
             if (names.length === 0) {
@@ -497,10 +533,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           // Check if commandName matches a user-defined skill — execute immediately
           try {
             const skill = loadSkill(commandName);
+            eventsSnapshotRef.current = events.length;
+            llmSnapshotRef.current = [...llmMessagesRef.current];
+            inputSnapshotRef.current = "";
+            abortControllerRef.current = new AbortController();
             setIsLoading(true);
             setStreamingContent("");
             setStreamingThought("");
-            void runSkillExecution(skill, args);
+            void runSkillExecution(skill, args, abortControllerRef.current.signal);
           } catch {
             // Unknown command — silently ignore (no error spam for mistyped commands)
           }
@@ -508,7 +548,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         }
       }
     },
-    [exit, persona, isLoading, contextMenu, runInterviewTurn, runSkillGeneration, runSkillExecution, refreshSkills],
+    [exit, persona, isLoading, contextMenu, runInterviewTurn, runSkillGeneration, runSkillExecution, refreshSkills, events],
   );
 
   useInput(
@@ -714,6 +754,15 @@ export function App({ model, provider, persona: initialPersona, contextManager }
     { isActive: contextMenu.isOpen },
   );
 
+  useInput(
+    (_char, key) => {
+      if (key.escape && isLoading) {
+        handleCancel();
+      }
+    },
+    { isActive: !slashMenu.isOpen && !fileMenu.isOpen && !personaSubMenu.isOpen && !personaMenu.isOpen && !skillMenu.isOpen && !contextMenu.isOpen },
+  );
+
   const handleSubmit = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
@@ -734,6 +783,11 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           return;
         }
 
+        eventsSnapshotRef.current = events.length;
+        llmSnapshotRef.current = [...llmMessagesRef.current];
+        inputSnapshotRef.current = trimmed;
+        abortControllerRef.current = new AbortController();
+
         setInputValue("");
         setIsLoading(true);
         setStreamingContent("");
@@ -746,7 +800,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         personaCreationRef.current = { name, interviewMessages: updated };
         setPersonaCreation({ name, interviewMessages: updated });
 
-        void runInterviewTurn(updated, name);
+        void runInterviewTurn(updated, name, abortControllerRef.current.signal);
         return;
       }
 
@@ -763,6 +817,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         exit();
         return;
       }
+
+      eventsSnapshotRef.current = events.length;
+      llmSnapshotRef.current = [...llmMessagesRef.current];
+      inputSnapshotRef.current = trimmed;
+      abortControllerRef.current = new AbortController();
+      const signal = abortControllerRef.current.signal;
 
       setInputValue("");
       setIsLoading(true);
@@ -788,7 +848,10 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         onToolCall,
         onToolConfirm,
         onAssistantTurn,
+        signal,
       );
+
+      if (signal.aborted) return;
 
       llmMessagesRef.current = updatedMessages;
       if (reply) {
@@ -799,14 +862,16 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, provider, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn, expandFileRefs],
+    [model, provider, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn, expandFileRefs, events.length],
   );
 
   return (
-    <Box key={clearKey} flexDirection="column" width={columns}>
-      <Static items={events}>
-        {(event, i) => <EventRenderer key={i} event={event} />}
-      </Static>
+    <Box flexDirection="column" width={columns}>
+      <Box flexDirection="column">
+        {events.slice(-30).map((event, i) => (
+          <EventRenderer key={events.length - Math.min(events.length, 30) + i} event={event} />
+        ))}
+      </Box>
       {isLoading && (
         <StreamingMessage
           content={streamingContent}

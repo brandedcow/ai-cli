@@ -27,7 +27,8 @@ export class AnthropicProvider implements Provider {
       name: string,
       input: Record<string, unknown>
     ) => Promise<ToolConfirmAction>,
-    onAssistantTurn?: (thought: string, text: string) => void
+    onAssistantTurn?: (thought: string, text: string) => void,
+    signal?: AbortSignal
   ): Promise<StreamResult> {
     const client = getClient();
     let currentMessages = [...messages] as Anthropic.MessageParam[];
@@ -50,9 +51,9 @@ export class AnthropicProvider implements Provider {
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         tools: TOOLS,
         messages: currentMessages,
-      });
+      }, { signal });
 
-      for await (const event of stream) {
+      try { for await (const event of stream) {
         if (event.type === "content_block_start") {
           const cb = event.content_block;
           if (cb.type === "text") {
@@ -79,7 +80,12 @@ export class AnthropicProvider implements Provider {
         } else if (event.type === "message_delta") {
           stopReason = event.delta.stop_reason ?? "";
         }
+      } } catch (err) {
+        if ((err as Error)?.name === "AbortError") break;
+        throw err;
       }
+
+      if (signal?.aborted) break;
 
       if (stopReason !== "tool_use") {
         if (!onToken) process.stdout.write("\n");
@@ -122,14 +128,14 @@ export class AnthropicProvider implements Provider {
           input: JSON.parse(b.inputJson || "{}") as Record<string, unknown>,
         }));
 
-      const { results, userTexts, discussMsg: msg } = await runToolCalls(
+      const { results, userTexts, discussMsg: msg, cancelRequested } = await runToolCalls(
         toolCalls,
         onToolCall,
         onToolConfirm
       );
       discussMsg = msg;
 
-      if (discussMsg) {
+      if (cancelRequested || discussMsg) {
         break;
       }
 

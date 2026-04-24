@@ -2,7 +2,8 @@ import type { ToolStatus } from "../tools/index.js";
 
 export type ToolConfirmAction =
   | { action: "allow"; text?: string }
-  | { action: "discuss" };
+  | { action: "discuss" }
+  | { action: "decline" };
 
 export interface StreamResult {
   text: string;
@@ -21,14 +22,15 @@ export interface Provider {
       name: string,
       input: Record<string, unknown>,
       result: string,
-      status: ToolStatus
+      status: ToolStatus,
     ) => void,
     onToolConfirm?: (
       name: string,
-      input: Record<string, unknown>
+      input: Record<string, unknown>,
     ) => Promise<ToolConfirmAction>,
     /** Fired after each intermediate assistant turn (one that ends in tool_use), before tools execute. */
-    onAssistantTurn?: (thought: string, text: string) => void
+    onAssistantTurn?: (thought: string, text: string) => void,
+    signal?: AbortSignal,
   ): Promise<StreamResult>;
 }
 

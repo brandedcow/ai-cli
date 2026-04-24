@@ -10,6 +10,7 @@ export interface PendingToolCall {
 export interface ToolRunResult {
   /** Message to inject as next user turn when action === "discuss" */
   discussMsg: string | null;
+  cancelRequested: boolean;
 }
 
 /**
@@ -34,11 +35,13 @@ export async function runToolCalls(
   results: Array<{ id: string; content: string; isError: boolean }>;
   userTexts: string[];
   discussMsg: string | null;
+  cancelRequested: boolean;
 }> {
   const results: Array<{ id: string; content: string; isError: boolean }> = [];
   const userTexts: string[] = [];
   let discussMsg: string | null = null;
   let discussIdx = -1;
+  let cancelRequested = false;
 
   for (let i = 0; i < toolCalls.length; i++) {
     const { id, name, input } = toolCalls[i];
@@ -53,7 +56,9 @@ export async function runToolCalls(
       ({ ok, result: content } = executeTool(name, input));
     } else {
       ok = false;
-      content = "[tool execution paused — user wants to discuss]";
+      content = confirmed.action === "decline"
+        ? "[cancelled]"
+        : "[tool execution paused — user wants to discuss]";
     }
 
     const status: ToolStatus =
@@ -61,6 +66,11 @@ export async function runToolCalls(
 
     onToolCall?.(name, input, content, status);
     results.push({ id, content, isError: confirmed.action !== "allow" || !ok });
+
+    if (confirmed.action === "decline") {
+      cancelRequested = true;
+      break;
+    }
 
     if (confirmed.action === "discuss") {
       discussMsg = `The user wants to discuss the proposed \`${name}\` tool call before deciding.`;
@@ -84,5 +94,5 @@ export async function runToolCalls(
     }
   }
 
-  return { results, userTexts, discussMsg };
+  return { results, userTexts, discussMsg, cancelRequested };
 }

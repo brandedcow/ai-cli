@@ -21,7 +21,8 @@ export class OllamaProvider implements Provider {
       name: string,
       input: Record<string, unknown>
     ) => Promise<ToolConfirmAction>,
-    onAssistantTurn?: (thought: string, text: string) => void
+    onAssistantTurn?: (thought: string, text: string) => void,
+    signal?: AbortSignal
   ): Promise<StreamResult> {
     let currentMessages = [...messages] as unknown as OllamaMessage[];
     let finalText = "";
@@ -37,8 +38,11 @@ export class OllamaProvider implements Provider {
         model,
         system,
         toOllamaTools(TOOLS),
-        onToken
+        onToken,
+        signal
       );
+
+      if (signal?.aborted) break;
 
       if (toolCalls.length === 0) {
         finalText = text;
@@ -57,7 +61,7 @@ export class OllamaProvider implements Provider {
         input: tc.function.arguments,
       }));
 
-      const { results, userTexts, discussMsg: msg } = await runToolCalls(
+      const { results, userTexts, discussMsg: msg, cancelRequested } = await runToolCalls(
         pendingCalls,
         onToolCall,
         onToolConfirm
@@ -71,7 +75,7 @@ export class OllamaProvider implements Provider {
         currentMessages.push({ role: "user", content: t });
       }
 
-      if (discussMsg) {
+      if (cancelRequested || discussMsg) {
         break;
       }
     }

@@ -467,6 +467,7 @@ describe("runAsk", () => {
       "llama3",
       expect.anything(),
       expect.anything(),
+      undefined,
       undefined
     );
   });
