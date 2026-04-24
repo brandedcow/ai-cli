@@ -40,21 +40,26 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 
 Five built-in tools: `shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`. Defined as JSON Schema in `definitions.ts`, executed in `execute.ts`.
 
-Key safety rules in `execute.ts`:
-- `isSafePath()` blocks writes outside cwd
-- Shell timeout defaults to 15s
-- File writes use `writeAtomicSync()`
+Key safety rules:
+- `isSafePath()` in `utils/paths.ts` — allows writes only to cwd, `~/.ai-cli/`, or OS temp dir
+- Shell timeout defaults to 15s (`execute.ts`)
+- File writes use `writeAtomicSync()` from `utils/fs.ts`
 
 `runner.ts` owns the confirm→execute→result loop. Users can `allow`, decline, or `discuss` each tool call before execution.
 
 ### UI (`src/ui/`)
 
-React/ink terminal UI. `App.tsx` owns all state: chat history, streaming text, tool call confirmations, persona/skill menus, slash command menu. Streaming content (text + thinking blocks) renders in real-time. Key sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`. Custom hooks in `hooks/` handle menu navigation (`usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`).
+React/ink terminal UI. `App.tsx` owns all state: chat history (`AppEvent[]` from `src/types/events.ts`), streaming text, tool call confirmations, persona/skill menus, slash command menu. `EventRenderer.tsx` renders the `AppEvent` union type into the appropriate component. Streaming content (text + thinking blocks) renders in real-time. Key sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`, `OutputPanel.tsx`, `ActionBar.tsx`. Custom hooks in `hooks/` handle menu navigation (`usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`).
 
 ### Data Flow
 
 User input → `App.tsx` → provider `stream()` → text/thinking/tool_use events → `onToolConfirm` callback → user confirmation dialog → `executeTool()` → result fed back to provider → loop continues until done.
 
+### Utils (`src/utils/`)
+
+- `paths.ts` — `isSafePath()` for write-path validation
+- `fs.ts` — `writeAtomicSync()` for crash-safe file writes
+
 ## Environment
 
-Requires `ANTHROPIC_API_KEY` env var for Anthropic provider. Ollama runs locally with no key. Use `.env` file at project root (loaded via `dotenv`).
+Default provider is **ollama** (local, no key needed). Pass `--provider anthropic` to use the Anthropic API, which requires `ANTHROPIC_API_KEY`. Use `.env` file at project root (loaded via `dotenv`).

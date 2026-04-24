@@ -6,7 +6,10 @@ const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", 
 function useSpinner() {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setFrame((f) => (f + 1) % SPINNER_FRAMES.length), 80);
+    const id = setInterval(
+      () => setFrame((f) => (f + 1) % SPINNER_FRAMES.length),
+      80,
+    );
     return () => clearInterval(id);
   }, []);
   return SPINNER_FRAMES[frame];
@@ -30,15 +33,20 @@ export function Message({ message }: MessageProps) {
         {isUser ? "You" : "AI"}
       </Text>
       {message.thought && (
-        <Box borderStyle="round" borderColor="gray" paddingX={1} marginBottom={1}>
+        <Box
+          borderStyle="round"
+          borderColor="gray"
+          paddingX={1}
+          marginBottom={1}
+        >
           <Text dimColor italic>
             {message.thought}
           </Text>
         </Box>
       )}
       {isUser ? (
-        <Box backgroundColor="gray" paddingX={1}>
-          <Text color="white">{message.content}</Text>
+        <Box paddingLeft={2}>
+          <Text>{message.content}</Text>
         </Box>
       ) : (
         <Text>{message.content}</Text>
@@ -60,9 +68,16 @@ interface StreamingMessageProps {
 export function StreamingMessage({ content, thought }: StreamingMessageProps) {
   return (
     <Box flexDirection="column" marginBottom={1}>
-      <Text bold color="green">AI</Text>
+      <Text bold color="green">
+        AI
+      </Text>
       {thought && (
-        <Box borderStyle="round" borderColor="gray" paddingX={1} marginBottom={1}>
+        <Box
+          borderStyle="round"
+          borderColor="gray"
+          paddingX={1}
+          marginBottom={1}
+        >
           <Text dimColor italic>
             {thought}
             <Text color="cyan">▊</Text>
