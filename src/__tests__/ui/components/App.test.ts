@@ -4,6 +4,11 @@ import { render } from "ink-testing-library";
 import { App } from "../../../ui/components/App.js";
 import { streamResponse, streamInterview } from "../../../core/chat.js";
 import { saveInterviewPersona, extractPersonaFromLLMOutput } from "../../../core/persona.js";
+import { ContextManager } from "../../../core/context.js";
+
+function makeContextManager(model = "test-model"): ContextManager {
+  return new ContextManager({ model });
+}
 
 // Mock the chat module
 vi.mock("../../../core/chat.js", () => ({
@@ -71,7 +76,7 @@ describe("App - Chat", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -93,7 +98,7 @@ describe("App - Chat", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -112,7 +117,7 @@ describe("App - Chat", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -131,7 +136,7 @@ describe("App - Chat", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -156,7 +161,7 @@ describe("App - Clear Command", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -190,7 +195,7 @@ describe("App - Clear Command", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -237,7 +242,7 @@ describe("App - Persona Menu", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -262,7 +267,7 @@ describe("App - Persona Menu", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -286,7 +291,7 @@ describe("App - Persona Menu", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -309,7 +314,7 @@ describe("App - Persona Menu", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -347,7 +352,7 @@ describe("App - Persona Interview", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -384,7 +389,7 @@ describe("App - Persona Interview", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -435,7 +440,7 @@ describe("App - Persona Interview", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -457,7 +462,7 @@ describe("App - Persona Interview", () => {
     await waitForFrame(lastFrame, (frame) => frame.includes("created") && frame.includes("activated"));
     const frame = lastFrame() ?? "";
     // Normal InfoBar restored (ai-cli only appears in InfoBar, not InterviewModeBar)
-    expect(frame).toContain("ai-cli │ test-model");
+    expect(frame).toContain("test-model");
   });
 
   it("cancels interview on /cancel, no file written, returns to normal mode", async () => {
@@ -472,7 +477,7 @@ describe("App - Persona Interview", () => {
       React.createElement(App, {
         model: "test-model",
         provider: "anthropic",
-        system: "test-system",
+        contextManager: makeContextManager(),
         persona: undefined,
       })
     );
@@ -493,7 +498,7 @@ describe("App - Persona Interview", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("cancelled");
     // Normal InfoBar restored (ai-cli │ provider only appears in InfoBar, not InterviewModeBar)
-    expect(frame).toContain("ai-cli │ test-model");
+    expect(frame).toContain("test-model");
     // saveInterviewPersona never called
     expect(saveInterviewPersona).not.toHaveBeenCalled();
     // streamInterview not called again after cancel

@@ -4,6 +4,12 @@ vi.mock("../../tools/index.js", () => ({
   getToolsSummary: vi.fn().mockReturnValue("\n\nTOOLS_STUB"),
 }));
 
+// Prevent CLAUDE.md in the project root from being picked up during tests
+vi.mock("fs", async () => {
+  const actual = await vi.importActual<typeof import("fs")>("fs");
+  return { ...actual, existsSync: vi.fn().mockReturnValue(false) };
+});
+
 const { DEFAULT_MODEL, BASE_SYSTEM_PROMPT, MAX_TOKENS, buildSystemPrompt } = await import("../../core/config.js");
 
 describe("config constants", () => {

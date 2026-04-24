@@ -27,7 +27,8 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 |------|---------------|
 | `chat.ts` | Top-level orchestration: `runChat()` renders ink App, `runAsk()` runs one-shot, `streamResponse()` is provider-agnostic |
 | `client.ts` | Singleton Anthropic client (lazy, reads `ANTHROPIC_API_KEY`) |
-| `config.ts` | Constants (`DEFAULT_MODEL = "claude-opus-4-6"`, `MAX_TOKENS = 64000`, `MAX_LOOP_ITERATIONS = 50`) and `buildSystemPrompt()` |
+| `config.ts` | Constants (`DEFAULT_MODEL`, `MAX_TOKENS`, `MAX_LOOP_ITERATIONS`, `MODEL_CONTEXT_WINDOWS`) and `buildSystemPrompt()` |
+| `context.ts` | `ContextManager` class — owns segment toggle state, token estimation (char/4), `buildSystemPrompt()`, `getUsage()`, `trimHistory()` |
 | `persona.ts` | YAML personas in `~/.ai-cli/personas/` — create/edit/persist with history and LLM interview mode |
 | `skills.ts` | Markdown skill prompts in `~/.ai-cli/skills/` — injected into system prompt |
 | `commands.ts` | Slash command definitions (`/help`, `/clear`, `/model`, `/persona`, `/skill`, `/tools`, `/exit`) |
@@ -49,7 +50,9 @@ Key safety rules:
 
 ### UI (`src/ui/`)
 
-React/ink terminal UI. `App.tsx` owns all state: chat history (`AppEvent[]` from `src/types/events.ts`), streaming text, tool call confirmations, persona/skill menus, slash command menu. `EventRenderer.tsx` renders the `AppEvent` union type into the appropriate component. Streaming content (text + thinking blocks) renders in real-time. Key sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`, `OutputPanel.tsx`, `ActionBar.tsx`. Custom hooks in `hooks/` handle menu navigation (`usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`).
+React/ink terminal UI. `App.tsx` owns all state: chat history (`AppEvent[]` from `src/types/events.ts`), streaming text, tool call confirmations, persona/skill/context menus, slash command menu. `EventRenderer.tsx` renders the `AppEvent` union type into the appropriate component. Streaming content (text + thinking blocks) renders in real-time. Key sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`, `OutputPanel.tsx`, `ActionBar.tsx`, `ContextMenu.tsx`. Custom hooks in `hooks/` handle menu navigation (`usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`, `useContextMenu`).
+
+`App.tsx` holds `ContextManager` in a `useRef` and `contextUsage: ContextUsage` in `useState`. Usage refreshes when `isLoading` flips false (turn boundary) or on segment toggle. `InfoBar` renders a scalable usage bar (left) + model/persona (right). `/context` opens `ContextMenu` for segment toggles and history trimming.
 
 ### Data Flow
 

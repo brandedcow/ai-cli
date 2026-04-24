@@ -5,4 +5,5 @@ export type AppEvent =
   | { type: "thinking";     text: string }
   | { type: "assistant";    text: string }
   | { type: "tool_call";    name: string; input: Record<string, unknown>; result: string; status: ToolStatus }
-  | { type: "confirmation"; name: string; input: Record<string, unknown>; action: "allow" | "discuss"; text?: string };
+  | { type: "confirmation"; name: string; input: Record<string, unknown>; action: "allow" | "discuss"; text?: string }
+  | { type: "context_trim"; keepLast: number };

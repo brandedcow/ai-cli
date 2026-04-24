@@ -9,8 +9,21 @@ export const BASE_SYSTEM_PROMPT = "You are an AI assistant with access to the lo
 export const MAX_TOKENS = 64000;
 export const MAX_LOOP_ITERATIONS = 50;
 
+/** Context window sizes by model name. Ollama models use DEFAULT_CONTEXT_WINDOW. */
+export const MODEL_CONTEXT_WINDOWS: Record<string, number> = {
+  "claude-opus-4-6":    200_000,
+  "claude-opus-4-5":    200_000,
+  "claude-sonnet-4-6":  200_000,
+  "claude-sonnet-4-5":  200_000,
+  "claude-haiku-4-5":   200_000,
+  "claude-3-5-sonnet-20241022": 200_000,
+  "claude-3-5-haiku-20241022":  200_000,
+  "claude-3-opus-20240229":     200_000,
+};
+export const DEFAULT_CONTEXT_WINDOW = 32_000;
+
 /** Load CLAUDE.md from cwd, then ~/.ai-cli/CLAUDE.md, then null. */
-export function loadClaudeMd(): string | null {
+export function loadClaudeMdWithPath(): { content: string; path: string } | null {
   const candidates = [
     join(process.cwd(), "CLAUDE.md"),
     join(homedir(), ".ai-cli", "CLAUDE.md"),
@@ -18,13 +31,18 @@ export function loadClaudeMd(): string | null {
   for (const p of candidates) {
     if (existsSync(p)) {
       try {
-        return readFileSync(p, "utf8").trim();
+        const content = readFileSync(p, "utf8").trim();
+        return { content, path: p };
       } catch {
         // unreadable — try next
       }
     }
   }
   return null;
+}
+
+export function loadClaudeMd(): string | null {
+  return loadClaudeMdWithPath()?.content ?? null;
 }
 
 export function buildSystemPrompt(customPrompt?: string, persona?: Persona): string {

@@ -362,7 +362,6 @@ describe("streamResponse — Ollama provider", () => {
       undefined,
       undefined,
       async (): Promise<ToolConfirmAction> => ({ action: "allow" }),
-      undefined,
       (_thought, t) => { intermediateTexts.push(t); }
     );
 

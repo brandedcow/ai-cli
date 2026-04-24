@@ -34,5 +34,12 @@ export function EventRenderer({ event }: { event: AppEvent }) {
           record={{ name: event.name, input: event.input, action: event.action, text: event.text }}
         />
       );
+
+    case "context_trim":
+      return (
+        <Box marginBottom={1}>
+          <Text dimColor>─── context trimmed to last {event.keepLast} messages ───</Text>
+        </Box>
+      );
   }
 }

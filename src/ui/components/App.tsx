@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useMemo } from "react";
+import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { Box, Static, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
 import { StreamingMessage, type ChatMessage } from "./Message.js";
@@ -6,12 +6,15 @@ import { ActionBar } from "./ActionBar.js";
 import { EventRenderer } from "./EventRenderer.js";
 import { SlashCommandMenu } from "./SlashCommandMenu.js";
 import { PersonaMenu } from "./PersonaMenu.js";
+import { ContextMenu, CONTEXT_MENU_ROW_COUNT } from "./ContextMenu.js";
 import { useSlashMenu } from "../hooks/useSlashMenu.js";
 import { usePersonaMenu } from "../hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "../hooks/usePersonaSubcommandMenu.js";
 import { useSkillMenu } from "../hooks/useSkillMenu.js";
+import { useContextMenu } from "../hooks/useContextMenu.js";
 import { ALL_COMMANDS } from "../../core/commands.js";
 import { streamResponse, streamInterview, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../../core/chat.js";
+import { ContextManager, type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { createPersona, removePersona, getPersonaFilePath, saveInterviewPersona, extractPersonaFromLLMOutput, PERSONA_INTERVIEW_SYSTEM_PROMPT } from "../../core/persona.js";
 import { loadSkill, listSkills, removeSkill, getSkillFilePath, saveSkill, generateSkillStarter, readSkillRaw, type Skill } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
@@ -27,11 +30,11 @@ interface PersonaCreationState {
 interface AppProps {
   model: string;
   provider: string;
-  system: string;
   persona?: Persona;
+  contextManager: ContextManager;
 }
 
-export function App({ model, provider, system, persona: initialPersona }: AppProps) {
+export function App({ model, provider, persona: initialPersona, contextManager }: AppProps) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const columns = stdout?.columns ?? 80;
@@ -58,6 +61,15 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
   // Holds the full provider-native message history for LLM context across turns.
   const llmMessagesRef = useRef<ProviderMessage[]>([]);
 
+  // Context management
+  const contextManagerRef = useRef<ContextManager>(contextManager);
+  const [contextUsage, setContextUsage] = useState<ContextUsage>(() =>
+    contextManager.getUsage([])
+  );
+  const [trimInputActive, setTrimInputActive] = useState(false);
+  const [trimInputValue, setTrimInputValue] = useState("");
+  const contextMenu = useContextMenu();
+
   const [skillItems, setSkillItems] = useState<{ name: string; description?: string }[]>(() =>
     listSkills().map((name) => {
       try {
@@ -81,6 +93,13 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       })
     );
   }, []);
+
+  // Refresh context usage at turn boundaries (after streaming ends)
+  useEffect(() => {
+    if (!isLoading) {
+      setContextUsage(contextManagerRef.current.getUsage(llmMessagesRef.current));
+    }
+  }, [isLoading]);
 
   const availableSkills = useMemo(() => skillItems, [skillItems]);
 
@@ -276,7 +295,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       const { text: reply, thought, messages: updatedMessages } = await streamResponse(
         llmMessagesRef.current,
         model,
-        system,
+        contextManagerRef.current.buildSystemPrompt(),
         provider,
         (token, isThinking) => {
           if (isThinking) {
@@ -287,7 +306,6 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         },
         onToolCall,
         onToolConfirm,
-        persona,
         onAssistantTurn,
       );
 
@@ -300,7 +318,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, persona, onToolCall, onToolConfirm],
+    [model, provider, onToolCall, onToolConfirm],
   );
 
   const handleSlashCommand = useCallback(
@@ -316,8 +334,12 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           console.clear();
           process.stdout.write("\x1B[3J\x1B[H");
           llmMessagesRef.current = [];
+          setContextUsage(contextManagerRef.current.getUsage([]));
           setEvents([{ type: "assistant", text: "Conversation history cleared." }]);
           setClearKey((k) => k + 1);
+          break;
+        case "context":
+          if (!isLoading) contextMenu.open();
           break;
         case "help":
           pushMsg(ALL_COMMANDS.map((c) => `/${c.name} — ${c.description}`).join("\n"));
@@ -338,6 +360,8 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
             try {
               const next = loadPersona(name);
               setPersona(next);
+              contextManagerRef.current.updatePersona(next);
+              setContextUsage(contextManagerRef.current.getUsage(llmMessagesRef.current));
               pushMsg(`Persona switched to "${next.name}".${next.prompt ? `\n${next.prompt}` : ""}`);
             } catch (err) {
               pushMsg(String(err instanceof Error ? err.message : err));
@@ -366,7 +390,11 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
             if (!name) { pushMsg("Usage: /persona remove <name>"); break; }
             try {
               removePersona(name);
-              if (persona?.name === name) setPersona(undefined);
+              if (persona?.name === name) {
+                setPersona(undefined);
+                contextManagerRef.current.updatePersona(undefined);
+                setContextUsage(contextManagerRef.current.getUsage(llmMessagesRef.current));
+              }
               pushMsg(`Persona "${name}" removed.`);
             } catch (err) {
               pushMsg(String(err instanceof Error ? err.message : err));
@@ -457,7 +485,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         }
       }
     },
-    [exit, persona, runInterviewTurn, runSkillGeneration, runSkillExecution, refreshSkills],
+    [exit, persona, isLoading, contextMenu, runInterviewTurn, runSkillGeneration, runSkillExecution, refreshSkills],
   );
 
   useInput(
@@ -581,6 +609,56 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
     { isActive: skillMenu.isOpen },
   );
 
+  useInput(
+    (char, key) => {
+      if (trimInputActive) {
+        if (key.return) {
+          const n = parseInt(trimInputValue, 10);
+          if (!isNaN(n) && n > 0) {
+            llmMessagesRef.current = contextManagerRef.current.trimHistory(
+              llmMessagesRef.current,
+              n
+            );
+            setEvents((prev) => [...prev, { type: "context_trim", keepLast: n }]);
+            setContextUsage(contextManagerRef.current.getUsage(llmMessagesRef.current));
+          }
+          setTrimInputActive(false);
+          setTrimInputValue("");
+          contextMenu.close();
+        } else if (key.escape) {
+          setTrimInputActive(false);
+          setTrimInputValue("");
+        } else if (key.backspace || key.delete) {
+          setTrimInputValue((v) => v.slice(0, -1));
+        } else if (char && /\d/.test(char)) {
+          setTrimInputValue((v) => v + char);
+        }
+        return;
+      }
+
+      if (key.upArrow) {
+        contextMenu.moveUp();
+      } else if (key.downArrow) {
+        contextMenu.moveDown(CONTEXT_MENU_ROW_COUNT);
+      } else if (key.escape) {
+        contextMenu.close();
+      } else if (char === " ") {
+        const segKeys: Array<SegmentKey> = ["claudeMd", "persona", "tools"];
+        const seg = segKeys[contextMenu.selectedIndex];
+        if (seg) {
+          contextManagerRef.current.toggleSegment(seg);
+          setContextUsage(contextManagerRef.current.getUsage(llmMessagesRef.current));
+        }
+      } else if (key.return) {
+        if (contextMenu.selectedIndex === 3) {
+          setTrimInputActive(true);
+          setTrimInputValue("");
+        }
+      }
+    },
+    { isActive: contextMenu.isOpen },
+  );
+
   const handleSubmit = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
@@ -642,7 +720,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       const { text: reply, thought, messages: updatedMessages } = await streamResponse(
         llmMessagesRef.current,
         model,
-        system,
+        contextManagerRef.current.buildSystemPrompt(),
         provider,
         (token, isThinking) => {
           if (isThinking) {
@@ -653,7 +731,6 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         },
         onToolCall,
         onToolConfirm,
-        persona,
         onAssistantTurn,
       );
 
@@ -666,7 +743,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, system, provider, persona, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn],
+    [model, provider, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn],
   );
 
   return (
@@ -687,7 +764,7 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
         onChange={handleChange}
         onSubmit={handleSubmit}
         isLoading={isLoading}
-        suppressTextInput={slashMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen || skillMenu.isOpen}
+        suppressTextInput={slashMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen || skillMenu.isOpen || contextMenu.isOpen}
       />
       {slashMenu.isOpen ? (
         <SlashCommandMenu
@@ -709,10 +786,21 @@ export function App({ model, provider, system, persona: initialPersona }: AppPro
           items={skillMenu.filteredItems}
           selectedIndex={skillMenu.selectedIndex}
         />
+      ) : contextMenu.isOpen ? (
+        <ContextMenu
+          usage={contextUsage}
+          selectedIndex={contextMenu.selectedIndex}
+          trimInputActive={trimInputActive}
+          trimInputValue={trimInputValue}
+        />
       ) : personaCreation ? (
         <InterviewModeBar name={personaCreation.name} />
       ) : (
-        <InfoBar model={model} provider={provider} persona={persona?.name} />
+        <InfoBar
+          model={model}
+          persona={persona?.name}
+          usage={contextUsage}
+        />
       )}
     </Box>
   );
