@@ -1,4 +1,6 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import { Box, Static, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
 import { StreamingMessage, type ChatMessage } from "./Message.js";
@@ -7,17 +9,20 @@ import { EventRenderer } from "./EventRenderer.js";
 import { SlashCommandMenu } from "./SlashCommandMenu.js";
 import { PersonaMenu } from "./PersonaMenu.js";
 import { ContextMenu, CONTEXT_MENU_ROW_COUNT } from "./ContextMenu.js";
+import { FileMenu } from "./FileMenu.js";
 import { useSlashMenu } from "../hooks/useSlashMenu.js";
 import { usePersonaMenu } from "../hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "../hooks/usePersonaSubcommandMenu.js";
 import { useSkillMenu } from "../hooks/useSkillMenu.js";
 import { useContextMenu } from "../hooks/useContextMenu.js";
+import { useFileMenu } from "../hooks/useFileMenu.js";
 import { ALL_COMMANDS } from "../../core/commands.js";
 import { streamResponse, streamInterview, type ToolConfirmAction, loadPersona, listPersonas, type Persona } from "../../core/chat.js";
 import { ContextManager, type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { createPersona, removePersona, getPersonaFilePath, saveInterviewPersona, extractPersonaFromLLMOutput, PERSONA_INTERVIEW_SYSTEM_PROMPT } from "../../core/persona.js";
 import { loadSkill, listSkills, removeSkill, getSkillFilePath, saveSkill, generateSkillStarter, readSkillRaw, type Skill } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
+import { inferLanguage } from "../../utils/files.js";
 import type { ToolStatus } from "../../tools/index.js";
 import type { AppEvent } from "../../types/events.js";
 import type { ProviderMessage } from "../../providers/types.js";
@@ -109,6 +114,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   );
 
   const slashMenu = useSlashMenu(inputValue, skillCommands);
+  const fileMenu = useFileMenu(inputValue);
   const personaSubMenu = usePersonaSubcommandMenu(inputValue);
 
   const [personaItems] = useState(() =>
@@ -159,9 +165,13 @@ export function App({ model, provider, persona: initialPersona, contextManager }
 
   const handleChange = useCallback(
     (value: string) => {
-      slashMenu.handleInputChange(value, setInputValue);
+      if (value.includes("@")) {
+        fileMenu.handleInputChange(value, setInputValue);
+      } else {
+        slashMenu.handleInputChange(value, setInputValue);
+      }
     },
-    [slashMenu],
+    [slashMenu, fileMenu],
   );
 
   const onToolCall = useCallback(
@@ -320,6 +330,19 @@ export function App({ model, provider, persona: initialPersona, contextManager }
     },
     [model, provider, onToolCall, onToolConfirm],
   );
+
+  const expandFileRefs = useCallback((text: string): string => {
+    return text.replace(/@([^\s@]+)/g, (match, filePath: string) => {
+      try {
+        const abs = resolve(process.cwd(), filePath);
+        const content = readFileSync(abs, "utf8");
+        const lang = inferLanguage(filePath);
+        return `[file: ${filePath}]\n\`\`\`${lang}\n${content}\n\`\`\``;
+      } catch {
+        return match;
+      }
+    });
+  }, []);
 
   const handleSlashCommand = useCallback(
     (commandName: string, args: string = "") => {
@@ -521,6 +544,38 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   useInput(
     (char, key) => {
       if (key.upArrow) {
+        fileMenu.moveUp();
+      } else if (key.downArrow) {
+        fileMenu.moveDown(fileMenu.filteredFiles.length);
+      } else if (key.escape) {
+        setInputValue((v) => fileMenu.cancelAtQuery(v));
+        fileMenu.close();
+      } else if (key.tab || key.return) {
+        const file = fileMenu.getSelectedFile();
+        if (file) {
+          setInputValue((v) => fileMenu.replaceAtQuery(v, file));
+          fileMenu.close();
+        }
+      } else if (key.backspace || key.delete) {
+        setInputValue((v) => {
+          const next = v.slice(0, -1);
+          fileMenu.handleInputChange(next, () => {});
+          return next;
+        });
+      } else if (char) {
+        setInputValue((v) => {
+          const next = v + char;
+          fileMenu.handleInputChange(next, () => {});
+          return next;
+        });
+      }
+    },
+    { isActive: fileMenu.isOpen },
+  );
+
+  useInput(
+    (char, key) => {
+      if (key.upArrow) {
         personaSubMenu.moveUp();
       } else if (key.downArrow) {
         personaSubMenu.moveDown(personaSubMenu.filteredItems.length);
@@ -714,8 +769,9 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       setStreamingContent("");
       setStreamingThought("");
 
+      const expanded = expandFileRefs(trimmed);
       setEvents((prev) => [...prev, { type: "user", text: trimmed }]);
-      llmMessagesRef.current = [...llmMessagesRef.current, { role: "user", content: trimmed }];
+      llmMessagesRef.current = [...llmMessagesRef.current, { role: "user", content: expanded }];
 
       const { text: reply, thought, messages: updatedMessages } = await streamResponse(
         llmMessagesRef.current,
@@ -743,7 +799,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       setStreamingThought("");
       setIsLoading(false);
     },
-    [model, provider, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn],
+    [model, provider, exit, onToolConfirm, handleSlashCommand, onToolCall, onAssistantTurn, runInterviewTurn, expandFileRefs],
   );
 
   return (
@@ -764,12 +820,17 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         onChange={handleChange}
         onSubmit={handleSubmit}
         isLoading={isLoading}
-        suppressTextInput={slashMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen || skillMenu.isOpen || contextMenu.isOpen}
+        suppressTextInput={slashMenu.isOpen || fileMenu.isOpen || personaSubMenu.isOpen || personaMenu.isOpen || skillMenu.isOpen || contextMenu.isOpen}
       />
       {slashMenu.isOpen ? (
         <SlashCommandMenu
           commands={slashMenu.filteredCommands}
           selectedIndex={slashMenu.selectedIndex}
+        />
+      ) : fileMenu.isOpen ? (
+        <FileMenu
+          files={fileMenu.filteredFiles}
+          selectedIndex={fileMenu.selectedIndex}
         />
       ) : personaSubMenu.isOpen ? (
         <PersonaMenu
