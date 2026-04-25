@@ -11,6 +11,7 @@ export interface ChatManager {
   streamingContent: string;
   streamingThought: string;
   isLoading: boolean;
+  committedCount: number;
   llmMessages: ProviderMessage[];
   startTurn: (
     userInput: string,
@@ -169,6 +170,7 @@ export function useChatManager(): ChatManager {
     streamingContent,
     streamingThought,
     isLoading,
+    committedCount: isLoading ? eventsSnapshotRef.current : events.length,
     llmMessages,
     startTurn,
     cancelTurn,

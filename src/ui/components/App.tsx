@@ -503,6 +503,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       <ChatScrollRegion
         key={clearCount}
         events={chat.events}
+        committedCount={chat.committedCount}
         streamingContent={chat.streamingContent || persona.streamingContent || skill.streamingContent}
         streamingThought={chat.streamingThought}
         isLoading={chat.isLoading || persona.isLoading || skill.isLoading}
