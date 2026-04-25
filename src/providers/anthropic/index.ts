@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getClient } from "../../core/client.js";
-import { TOOLS } from "../../tools/index.js";
+import { registry } from "../../tools/index.js";
 import { MAX_TOKENS } from "../../core/config.js";
 import { runAgentLoop } from "../../core/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "../types.js";
@@ -45,7 +45,7 @@ export class AnthropicProvider implements Provider {
             model,
             max_tokens: MAX_TOKENS,
             system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-            tools: TOOLS,
+            tools: registry.getAllDefinitions(),
             messages: msgs,
           },
           { signal }

@@ -1,10 +1,9 @@
 import type { Tool, OllamaTool } from "./types.js";
-import { TOOLS } from "./definitions.js";
+import { registry } from "./registry.js";
 
 export * from "./types.js";
 export * from "./helpers.js";
-export * from "./definitions.js";
-export * from "./execute.js";
+export * from "./registry.js";
 
 export function toOllamaTools(tools: Tool[]): OllamaTool[] {
   return tools.map((t) => ({
@@ -18,7 +17,7 @@ export function toOllamaTools(tools: Tool[]): OllamaTool[] {
 }
 
 export function getToolsDisplay(): string {
-  return TOOLS.map((t) => {
+  return registry.getAllDefinitions().map((t) => {
     const schema = t.input_schema as {
       properties?: Record<string, { enum?: string[] }>;
     };
@@ -29,6 +28,6 @@ export function getToolsDisplay(): string {
 }
 
 export function getToolsSummary(): string {
-  const summary = TOOLS.map((t) => `- **${t.name}**: ${t.description}`).join("\n");
+  const summary = registry.getAllDefinitions().map((t) => `- **${t.name}**: ${t.description}`).join("\n");
   return `\n\n# AVAILABLE TOOLS\nYou have access to the following local tools. Use them proactively to fulfill the user's request. Choose the most efficient tool for each task.\n\n${summary}`;
 }

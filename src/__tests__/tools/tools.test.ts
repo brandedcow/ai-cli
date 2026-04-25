@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { executeTool, toOllamaTools, getToolsSummary, TOOLS, setSh, setIsMac } from "../../tools/index.js";
+import { registry, createToolContext, toOllamaTools, getToolsSummary, setSh, setIsMac } from "../../tools/index.js";
 import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -26,6 +26,12 @@ function tmpDir() {
   return dir;
 }
 
+const exec = async (name: string, input: any) => {
+  const context = createToolContext();
+  const { content, isError } = await registry.executeTool(name, context, input);
+  return { ok: !isError, result: content };
+};
+
 // ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
@@ -44,26 +50,26 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("executeTool — dispatcher", () => {
-  it("returns { ok, result } shape", () => {
-    const out = executeTool("shell_exec", { command: "echo hi" });
+  it("returns { ok, result } shape", async () => {
+    const out = await exec("shell_exec", { command: "echo hi" });
     expect(out).toHaveProperty("ok");
     expect(out).toHaveProperty("result");
   });
 
-  it("ok is boolean, result is string", () => {
-    const { ok, result } = executeTool("shell_exec", { command: "echo hi" });
+  it("ok is boolean, result is string", async () => {
+    const { ok, result } = await exec("shell_exec", { command: "echo hi" });
     expect(typeof ok).toBe("boolean");
     expect(typeof result).toBe("string");
   });
 
-  it("unknown tool returns ok:false", () => {
-    const { ok, result } = executeTool("nonexistent_tool", {});
+  it("unknown tool returns ok:false", async () => {
+    const { ok, result } = await exec("nonexistent_tool", {});
     expect(ok).toBe(false);
     expect(result).toMatch(/unknown tool/i);
   });
 
-  it("catches errors and returns ok:false", () => {
-    const { ok, result } = executeTool("file_manager", { operation: "read", path: 123 as any });
+  it("catches errors and returns ok:false", async () => {
+    const { ok, result } = await exec("file_manager", { operation: "read", path: 123 as any });
     expect(ok).toBe(false);
     expect(result).toBeDefined();
   });
@@ -74,15 +80,15 @@ describe("executeTool — dispatcher", () => {
 // ---------------------------------------------------------------------------
 
 describe("shell_exec", () => {
-  it("runs command and returns output", () => {
-    const { ok, result } = executeTool("shell_exec", { command: "echo hello" });
+  it("runs command and returns output", async () => {
+    const { ok, result } = await exec("shell_exec", { command: "echo hello" });
     expect(ok).toBe(true);
     expect(result).toBe("MOCK OUT: echo hello");
   });
 
-  it("returns error on failure", () => {
+  it("returns error on failure", async () => {
     setSh(() => { throw new Error("spawn error"); });
-    const { ok, result } = executeTool("shell_exec", { command: "fail" });
+    const { ok, result } = await exec("shell_exec", { command: "fail" });
     expect(ok).toBe(false);
     expect(result).toBe("spawn error");
   });
@@ -93,81 +99,81 @@ describe("shell_exec", () => {
 // ---------------------------------------------------------------------------
 
 describe("file_manager", () => {
-  it("write then read roundtrip", () => {
+  it("write then read roundtrip", async () => {
     const dir = tmpDir();
     const path = join(dir, "test.txt");
     const content = "hello from test";
 
-    const writeOut = executeTool("file_manager", { operation: "write", path, content });
+    const writeOut = await exec("file_manager", { operation: "write", path, content });
     expect(writeOut.ok).toBe(true);
     expect(writeOut.result).toContain("bytes");
 
-    const readOut = executeTool("file_manager", { operation: "read", path });
+    const readOut = await exec("file_manager", { operation: "read", path });
     expect(readOut.ok).toBe(true);
     expect(readOut.result).toBe(content);
   });
 
-  it("write empty content if not provided", () => {
+  it("write empty content if not provided", async () => {
     const dir = tmpDir();
     const path = join(dir, "empty.txt");
-    executeTool("file_manager", { operation: "write", path });
-    const { result } = executeTool("file_manager", { operation: "read", path });
+    await exec("file_manager", { operation: "write", path });
+    const { result } = await exec("file_manager", { operation: "read", path });
     expect(result).toBe("");
   });
 
-  it("list returns directory entries and handles empty", () => {
+  it("list returns directory entries and handles empty", async () => {
     const dir = tmpDir();
     writeFileSync(join(dir, "a.txt"), "a");
     mkdirSync(join(dir, "subdir"));
 
-    const { ok, result } = executeTool("file_manager", { operation: "list", path: dir });
+    const { ok, result } = await exec("file_manager", { operation: "list", path: dir });
     expect(ok).toBe(true);
     expect(result).toContain("- a.txt");
     expect(result).toContain("d subdir");
 
     const emptyDir = tmpDir();
-    const { result: emptyRes } = executeTool("file_manager", { operation: "list", path: emptyDir });
+    const { result: emptyRes } = await exec("file_manager", { operation: "list", path: emptyDir });
     expect(emptyRes).toBe("(empty)");
   });
 
-  it("delete removes file", () => {
+  it("delete removes file", async () => {
     const dir = tmpDir();
     const path = join(dir, "del.txt");
     writeFileSync(path, "bye");
 
-    const { ok } = executeTool("file_manager", { operation: "delete", path });
+    const { ok } = await exec("file_manager", { operation: "delete", path });
     expect(ok).toBe(true);
     expect(existsSync(path)).toBe(false);
   });
 
-  it("move renames file", () => {
+  it("move renames file", async () => {
     const dir = tmpDir();
     const src = join(dir, "src.txt");
     const dest = join(dir, "dest.txt");
     writeFileSync(src, "data");
 
-    const { ok, result } = executeTool("file_manager", { operation: "move", path: src, destination: dest });
+    const { ok, result } = await exec("file_manager", { operation: "move", path: src, destination: dest });
     expect(ok).toBe(true);
     expect(result).toContain("→");
     expect(existsSync(dest)).toBe(true);
     expect(existsSync(src)).toBe(false);
   });
 
-  it("copy duplicates file", () => {
+  it("copy duplicates file", async () => {
     const dir = tmpDir();
     const src = join(dir, "orig.txt");
     const dest = join(dir, "copy.txt");
     writeFileSync(src, "data");
 
-    const { ok } = executeTool("file_manager", { operation: "copy", path: src, destination: dest });
+    const { ok } = await exec("file_manager", { operation: "copy", path: src, destination: dest });
     expect(ok).toBe(true);
     expect(existsSync(src)).toBe(true);
     expect(existsSync(dest)).toBe(true);
   });
 
-  it("unknown operation returns error string", () => {
-    const { ok, result } = executeTool("file_manager", { operation: "teleport", path: "/tmp" });
-    expect(ok).toBe(true);
+  it("unknown operation returns error string", async () => {
+    const { ok, result } = await exec("file_manager", { operation: "teleport", path: "/tmp" });
+    expect(ok).toBe(false); // Refactored to return isError: true
     expect(result).toContain("Unknown operation");
   });
 });
@@ -177,26 +183,26 @@ describe("file_manager", () => {
 // ---------------------------------------------------------------------------
 
 describe("proc_monitor", () => {
-  it("list returns process list, handles name filter", () => {
-    executeTool("proc_monitor", { operation: "list" });
-    executeTool("proc_monitor", { operation: "list", name: "node" });
+  it("list returns process list, handles name filter", async () => {
+    await exec("proc_monitor", { operation: "list" });
+    await exec("proc_monitor", { operation: "list", name: "node" });
   });
 
-  it("inspect handles pid and name", () => {
-    executeTool("proc_monitor", { operation: "inspect", pid: 123 });
-    executeTool("proc_monitor", { operation: "inspect", name: "node" });
-    const { result } = executeTool("proc_monitor", { operation: "inspect" });
+  it("inspect handles pid and name", async () => {
+    await exec("proc_monitor", { operation: "inspect", pid: 123 });
+    await exec("proc_monitor", { operation: "inspect", name: "node" });
+    const { result } = await exec("proc_monitor", { operation: "inspect" });
     expect(result).toBe("Provide pid or name");
   });
 
-  it("kill handles pid and signal", () => {
-    const { result } = executeTool("proc_monitor", { operation: "kill" });
+  it("kill handles pid and signal", async () => {
+    const { result } = await exec("proc_monitor", { operation: "kill" });
     expect(result).toBe("pid required to kill");
-    executeTool("proc_monitor", { operation: "kill", pid: 123, signal: "SIGKILL" });
+    await exec("proc_monitor", { operation: "kill", pid: 123, signal: "SIGKILL" });
   });
 
-  it("unknown operation returns error string", () => {
-    const { result } = executeTool("proc_monitor", { operation: "dance" });
+  it("unknown operation returns error string", async () => {
+    const { result } = await exec("proc_monitor", { operation: "dance" });
     expect(result).toContain("Unknown operation");
   });
 });
@@ -206,22 +212,22 @@ describe("proc_monitor", () => {
 // ---------------------------------------------------------------------------
 
 describe("sys_telemetry", () => {
-  it("handles all metrics (Mac and Linux)", () => {
+  it("handles all metrics (Mac and Linux)", async () => {
     setIsMac(true);
-    executeTool("sys_telemetry", { metric: "cpu" });
-    executeTool("sys_telemetry", { metric: "ram" });
-    executeTool("sys_telemetry", { metric: "disk" });
-    executeTool("sys_telemetry", { metric: "all" });
+    await exec("sys_telemetry", { metric: "cpu" });
+    await exec("sys_telemetry", { metric: "ram" });
+    await exec("sys_telemetry", { metric: "disk" });
+    await exec("sys_telemetry", { metric: "all" });
 
     setIsMac(false);
-    executeTool("sys_telemetry", { metric: "cpu" });
-    executeTool("sys_telemetry", { metric: "ram" });
-    executeTool("sys_telemetry", { metric: "disk" });
-    executeTool("sys_telemetry", { metric: "all" });
+    await exec("sys_telemetry", { metric: "cpu" });
+    await exec("sys_telemetry", { metric: "ram" });
+    await exec("sys_telemetry", { metric: "disk" });
+    await exec("sys_telemetry", { metric: "all" });
   });
 
-  it("unknown metric returns (no data)", () => {
-    const { result } = executeTool("sys_telemetry", { metric: "unknown" });
+  it("unknown metric returns (no data)", async () => {
+    const { result } = await exec("sys_telemetry", { metric: "unknown" });
     expect(result).toBe("(no data)");
   });
 });
@@ -231,25 +237,25 @@ describe("sys_telemetry", () => {
 // ---------------------------------------------------------------------------
 
 describe("net_tool", () => {
-  it("ports, connections, ip (Mac and Linux)", () => {
+  it("ports, connections, ip (Mac and Linux)", async () => {
     setIsMac(true);
-    executeTool("net_tool", { operation: "ports" });
-    executeTool("net_tool", { operation: "connections" });
-    executeTool("net_tool", { operation: "ip" });
+    await exec("net_tool", { operation: "ports" });
+    await exec("net_tool", { operation: "connections" });
+    await exec("net_tool", { operation: "ip" });
 
     setIsMac(false);
-    executeTool("net_tool", { operation: "ports" });
-    executeTool("net_tool", { operation: "connections" });
-    executeTool("net_tool", { operation: "ip" });
+    await exec("net_tool", { operation: "ports" });
+    await exec("net_tool", { operation: "connections" });
+    await exec("net_tool", { operation: "ip" });
   });
 
-  it("curl handles url and args", () => {
-    expect(executeTool("net_tool", { operation: "curl" }).result).toBe("url required for curl");
-    executeTool("net_tool", { operation: "curl", url: "http://f", curl_args: "-v" });
+  it("curl handles url and args", async () => {
+    expect((await exec("net_tool", { operation: "curl" })).result).toBe("url required for curl");
+    await exec("net_tool", { operation: "curl", url: "http://f", curl_args: "-v" });
   });
 
-  it("unknown operation", () => {
-    expect(executeTool("net_tool", { operation: "ping" }).result).toContain("Unknown operation");
+  it("unknown operation", async () => {
+    expect((await exec("net_tool", { operation: "ping" })).result).toContain("Unknown operation");
   });
 });
 
@@ -258,20 +264,20 @@ describe("net_tool", () => {
 // ---------------------------------------------------------------------------
 
 describe("svc_control", () => {
-  it("handles all operations (Mac and Linux)", () => {
+  it("handles all operations (Mac and Linux)", async () => {
     for (const isMac of [true, false]) {
       setIsMac(isMac);
-      executeTool("svc_control", { operation: "list" });
-      executeTool("svc_control", { operation: "status" });
-      executeTool("svc_control", { operation: "status", service: "s" });
-      executeTool("svc_control", { operation: "start", service: "s" });
-      executeTool("svc_control", { operation: "stop", service: "s" });
-      executeTool("svc_control", { operation: "restart", service: "s" });
+      await exec("svc_control", { operation: "list" });
+      await exec("svc_control", { operation: "status" });
+      await exec("svc_control", { operation: "status", service: "s" });
+      await exec("svc_control", { operation: "start", service: "s" });
+      await exec("svc_control", { operation: "stop", service: "s" });
+      await exec("svc_control", { operation: "restart", service: "s" });
     }
   });
 
-  it("unknown operation", () => {
-    expect(executeTool("svc_control", { operation: "enable" }).result).toMatch(/[Uu]nknown/);
+  it("unknown operation", async () => {
+    expect((await exec("svc_control", { operation: "enable" })).result).toMatch(/[Uu]nknown/);
   });
 });
 
@@ -280,24 +286,24 @@ describe("svc_control", () => {
 // ---------------------------------------------------------------------------
 
 describe("pkg_manager", () => {
-  it("handles brew/apt/yum", () => {
-    executeTool("pkg_manager", { operation: "list", manager: "brew" });
-    executeTool("pkg_manager", { operation: "list", manager: "apt" });
-    executeTool("pkg_manager", { operation: "list", manager: "yum" });
-    executeTool("pkg_manager", { operation: "install", manager: "brew", package: "git" });
+  it("handles brew/apt/yum", async () => {
+    await exec("pkg_manager", { operation: "list", manager: "brew" });
+    await exec("pkg_manager", { operation: "list", manager: "apt" });
+    await exec("pkg_manager", { operation: "list", manager: "yum" });
+    await exec("pkg_manager", { operation: "install", manager: "brew", package: "git" });
   });
 
-  it("detectPkgManager (Mac and Linux)", () => {
+  it("detectPkgManager (Mac and Linux)", async () => {
     setIsMac(true);
-    executeTool("pkg_manager", { operation: "list" });
+    await exec("pkg_manager", { operation: "list" });
     
     setIsMac(false);
-    executeTool("pkg_manager", { operation: "list" });
+    await exec("pkg_manager", { operation: "list" });
   });
 
-  it("unknown", () => {
-    expect(executeTool("pkg_manager", { operation: "purge", manager: "brew" }).result).toMatch(/[Uu]nknown/);
-    expect(executeTool("pkg_manager", { operation: "install", manager: "unknown" }).result).toMatch(/Unknown/);
+  it("unknown", async () => {
+    expect((await exec("pkg_manager", { operation: "purge", manager: "brew" })).result).toMatch(/[Uu]nknown/);
+    expect((await exec("pkg_manager", { operation: "install", manager: "unknown" })).result).toMatch(/Unknown/);
   });
 });
 
@@ -306,26 +312,26 @@ describe("pkg_manager", () => {
 // ---------------------------------------------------------------------------
 
 describe("perm_admin", () => {
-  it("whoami and sudo_check", () => {
-    executeTool("perm_admin", { operation: "whoami" });
-    executeTool("perm_admin", { operation: "sudo_check" });
+  it("whoami and sudo_check", async () => {
+    await exec("perm_admin", { operation: "whoami" });
+    await exec("perm_admin", { operation: "sudo_check" });
   });
 
-  it("chmod and chown", () => {
-    executeTool("perm_admin", { operation: "chmod" });
-    executeTool("perm_admin", { operation: "chmod", path: "/tmp", permissions: "644" });
-    executeTool("perm_admin", { operation: "chown" });
-    executeTool("perm_admin", { operation: "chown", path: "/tmp", owner: "root" });
+  it("chmod and chown", async () => {
+    await exec("perm_admin", { operation: "chmod" });
+    await exec("perm_admin", { operation: "chmod", path: "/tmp", permissions: "644" });
+    await exec("perm_admin", { operation: "chown" });
+    await exec("perm_admin", { operation: "chown", path: "/tmp", owner: "root" });
   });
 
-  it("stat", () => {
-    executeTool("perm_admin", { operation: "stat" });
-    executeTool("perm_admin", { operation: "stat", path: tmpdir() });
-    executeTool("perm_admin", { operation: "stat", path: "/missing" });
+  it("stat", async () => {
+    await exec("perm_admin", { operation: "stat" });
+    await exec("perm_admin", { operation: "stat", path: tmpdir() });
+    await exec("perm_admin", { operation: "stat", path: "/missing" });
   });
 
-  it("unknown", () => {
-    expect(executeTool("perm_admin", { operation: "sudo" }).result).toContain("Unknown operation");
+  it("unknown", async () => {
+    expect((await exec("perm_admin", { operation: "sudo" })).result).toContain("Unknown operation");
   });
 });
 
@@ -334,16 +340,16 @@ describe("perm_admin", () => {
 // ---------------------------------------------------------------------------
 
 describe("cron_manager", () => {
-  it("handles list, add, remove", () => {
-    executeTool("cron_manager", { operation: "list" });
-    executeTool("cron_manager", { operation: "add" });
-    executeTool("cron_manager", { operation: "add", schedule: "* * * * *", command: "echo" });
-    executeTool("cron_manager", { operation: "remove" });
-    executeTool("cron_manager", { operation: "remove", pattern: "echo" });
+  it("handles list, add, remove", async () => {
+    await exec("cron_manager", { operation: "list" });
+    await exec("cron_manager", { operation: "add" });
+    await exec("cron_manager", { operation: "add", schedule: "* * * * *", command: "echo" });
+    await exec("cron_manager", { operation: "remove" });
+    await exec("cron_manager", { operation: "remove", pattern: "echo" });
   });
 
-  it("unknown", () => {
-    expect(executeTool("cron_manager", { operation: "clear" }).result).toContain("Unknown operation");
+  it("unknown", async () => {
+    expect((await exec("cron_manager", { operation: "clear" })).result).toContain("Unknown operation");
   });
 });
 
@@ -352,22 +358,22 @@ describe("cron_manager", () => {
 // ---------------------------------------------------------------------------
 
 describe("log_streamer", () => {
-  it("handles operations (Mac and Linux)", () => {
+  it("handles operations (Mac and Linux)", async () => {
     for (const isMac of [true, false]) {
       setIsMac(isMac);
-      executeTool("log_streamer", { operation: "tail", log_file: "syslog" });
-      executeTool("log_streamer", { operation: "grep", log_file: "f", pattern: "p" });
-      executeTool("log_streamer", { operation: "tail_grep", log_file: "f", pattern: "p" });
+      await exec("log_streamer", { operation: "tail", log_file: "syslog" });
+      await exec("log_streamer", { operation: "grep", log_file: "f", pattern: "p" });
+      await exec("log_streamer", { operation: "tail_grep", log_file: "f", pattern: "p" });
     }
   });
 
-  it("missing pattern", () => {
-    executeTool("log_streamer", { operation: "grep", log_file: "f" });
-    executeTool("log_streamer", { operation: "tail_grep", log_file: "f" });
+  it("missing pattern", async () => {
+    await exec("log_streamer", { operation: "grep", log_file: "f" });
+    await exec("log_streamer", { operation: "tail_grep", log_file: "f" });
   });
 
-  it("unknown", () => {
-    executeTool("log_streamer", { operation: "watch", log_file: "f" });
+  it("unknown", async () => {
+    await exec("log_streamer", { operation: "watch", log_file: "f" });
   });
 });
 
@@ -377,15 +383,15 @@ describe("log_streamer", () => {
 
 describe("toOllamaTools & getToolsSummary", () => {
   it("smoke tests", () => {
-    toOllamaTools(TOOLS);
+    toOllamaTools(registry.getAllDefinitions());
     getToolsSummary();
   });
 });
 
 describe("real sh helper coverage", () => {
-  it("covers real sh impl", () => {
+  it("covers real sh impl", async () => {
     setSh(real_sh);
-    executeTool("shell_exec", { command: "echo real" });
-    executeTool("shell_exec", { command: "ls /nonexistent_xyz" });
+    await exec("shell_exec", { command: "echo real" });
+    await exec("shell_exec", { command: "ls /nonexistent_xyz" });
   });
 });

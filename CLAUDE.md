@@ -56,7 +56,7 @@ React/ink terminal UI. `App.tsx` owns all state: chat history (`AppEvent[]` from
 
 ### Data Flow
 
-User input → `App.tsx` → provider `stream()` → text/thinking/tool_use events → `onToolConfirm` callback → user confirmation dialog → `executeTool()` → result fed back to provider → loop continues until done.
+User input → `App.tsx` → provider `stream()` → text/thinking/tool_use events → `onToolConfirm` callback → user confirmation dialog → `registry.executeTool()` → result fed back to provider → loop continues until done.
 
 ### Utils (`src/utils/`)
 

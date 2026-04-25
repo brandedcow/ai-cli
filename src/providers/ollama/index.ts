@@ -1,5 +1,5 @@
 import { streamOllama, type OllamaMessage } from "./api.js";
-import { toOllamaTools, TOOLS } from "../../tools/index.js";
+import { toOllamaTools, registry } from "../../tools/index.js";
 import { runAgentLoop } from "../../core/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "../types.js";
 import type { ToolStatus } from "../../tools/index.js";
@@ -31,7 +31,7 @@ export class OllamaProvider implements Provider {
           msgs,
           model,
           system,
-          toOllamaTools(TOOLS),
+          toOllamaTools(registry.getAllDefinitions()),
           onToken,
           signal
         );

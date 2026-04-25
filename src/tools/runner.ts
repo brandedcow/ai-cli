@@ -1,4 +1,4 @@
-import { executeTool, type ToolStatus } from "./index.js";
+import { registry, createToolContext, type ToolStatus } from "./index.js";
 import type { ToolConfirmAction } from "../providers/types.js";
 
 export interface PendingToolCall {
@@ -53,7 +53,10 @@ export async function runToolCalls(
     let content: string;
 
     if (confirmed.action === "allow") {
-      ({ ok, result: content } = executeTool(name, input));
+      const context = createToolContext();
+      const result = await registry.executeTool(name, context, input);
+      ok = !result.isError;
+      content = result.content;
     } else {
       ok = false;
       content = confirmed.action === "decline"
