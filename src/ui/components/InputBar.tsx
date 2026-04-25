@@ -7,17 +7,14 @@ interface InputBarProps {
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
   isLoading: boolean;
-  suppressTextInput?: boolean;
 }
 
-export function InputBar({ value, onChange, onSubmit, isLoading, suppressTextInput }: InputBarProps) {
+export function InputBar({ value, onChange, onSubmit, isLoading }: InputBarProps) {
   return (
     <Box borderStyle="single" borderColor="gray" paddingX={1}>
       <Text color="cyan" bold>{"› "}</Text>
       {isLoading ? (
         <Text dimColor>waiting...</Text>
-      ) : suppressTextInput ? (
-        <Text>{value}<Text color="cyan">█</Text></Text>
       ) : (
         <TextInput
           value={value}
@@ -29,3 +26,4 @@ export function InputBar({ value, onChange, onSubmit, isLoading, suppressTextInp
     </Box>
   );
 }
+

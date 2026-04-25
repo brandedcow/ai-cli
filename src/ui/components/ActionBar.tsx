@@ -10,7 +10,6 @@ interface ActionBarProps {
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
   isLoading: boolean;
-  suppressTextInput?: boolean;
 }
 
 export function ActionBar({
@@ -20,7 +19,6 @@ export function ActionBar({
   onChange,
   onSubmit,
   isLoading,
-  suppressTextInput,
 }: ActionBarProps) {
   if (
     pendingConfirm &&
@@ -52,7 +50,7 @@ export function ActionBar({
       onChange={onChange}
       onSubmit={onSubmit}
       isLoading={isLoading}
-      suppressTextInput={suppressTextInput}
     />
   );
 }
+

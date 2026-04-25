@@ -11,7 +11,7 @@ export interface PersonaMenuState {
   filteredItems: PersonaMenuItem[];
   moveUp: () => void;
   moveDown: (count: number) => void;
-  close: () => void;
+  close: (val?: string) => void;
   getSelectedName: () => string | null;
 }
 
@@ -56,8 +56,8 @@ export function usePersonaMenu(
     setSelectedIndex((i) => Math.min(count - 1, i + 1));
   }, []);
 
-  const close = useCallback(() => {
-    setDismissedAt(inputValue);
+  const close = useCallback((val?: string) => {
+    setDismissedAt(val ?? inputValue);
   }, [inputValue]);
 
   const getSelectedName = useCallback((): string | null => {

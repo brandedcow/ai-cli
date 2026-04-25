@@ -16,10 +16,15 @@ vi.mock("../../../core/chat.js", () => ({
   streamInterview: vi.fn(),
   loadPersona: vi.fn((name: string) => ({ name, prompt: `prompt for ${name}`, description: `desc for ${name}` })),
   listPersonas: vi.fn(() => ["concise", "expert", "socratic"]),
+  initAiCliDir: vi.fn(),
+  AI_CLI_DIR: "/mock/dir",
+  PERSONAS_DIR: "/mock/dir/personas",
 }));
 
 // Mock persona helpers
 vi.mock("../../../core/persona.js", () => ({
+  loadPersona: vi.fn((name: string) => ({ name, prompt: `prompt for ${name}`, description: `desc for ${name}` })),
+  listPersonas: vi.fn(() => ["concise", "expert", "socratic"]),
   createPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
   removePersona: vi.fn(),
   getPersonaFilePath: vi.fn((name: string) => `/mock/personas/${name}.yml`),
@@ -27,6 +32,7 @@ vi.mock("../../../core/persona.js", () => ({
   extractPersonaFromLLMOutput: vi.fn(),
   PERSONA_INTERVIEW_SYSTEM_PROMPT: "mock interview prompt",
   AI_CLI_DIR: "/mock/dir",
+  PERSONAS_DIR: "/mock/dir/personas",
 }));
 
 // Mock skills helpers

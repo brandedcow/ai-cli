@@ -8,7 +8,7 @@ export interface FileMenuState {
   handleInputChange: (value: string, setInputValue: (v: string) => void) => void;
   moveUp: () => void;
   moveDown: (count: number) => void;
-  close: () => void;
+  close: (val?: string) => void;
   getSelectedFile: () => FileEntry | null;
   replaceAtQuery: (currentInput: string, file: FileEntry) => string;
   cancelAtQuery: (currentInput: string) => string;
@@ -38,6 +38,7 @@ function fuzzyMatch(query: string, target: string): boolean {
 export function useFileMenu(inputValue: string): FileMenuState {
   const [_isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<string | null>(null);
   const [allFiles] = useState<FileEntry[]>(() => {
     try {
       return scanFiles(process.cwd());
@@ -56,7 +57,7 @@ export function useFileMenu(inputValue: string): FileMenuState {
     );
   }, [atQueryResult, allFiles]);
 
-  const isOpen = _isOpen && filteredFiles.length > 0;
+  const isOpen = _isOpen && filteredFiles.length > 0 && inputValue !== dismissedAt;
 
   const handleInputChange = useCallback(
     (value: string, setInputValue: (v: string) => void) => {
@@ -80,10 +81,11 @@ export function useFileMenu(inputValue: string): FileMenuState {
     setSelectedIndex((i) => Math.min(count - 1, i + 1));
   }, []);
 
-  const close = useCallback(() => {
+  const close = useCallback((val?: string) => {
     setIsOpen(false);
     setSelectedIndex(0);
-  }, []);
+    setDismissedAt(val ?? inputValue);
+  }, [inputValue]);
 
   const getSelectedFile = useCallback((): FileEntry | null => {
     return filteredFiles[selectedIndex] ?? null;

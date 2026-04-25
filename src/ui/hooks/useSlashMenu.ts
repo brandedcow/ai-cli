@@ -8,13 +8,14 @@ export interface SlashMenuState {
   handleInputChange: (value: string, setInputValue: (v: string) => void) => void;
   moveUp: () => void;
   moveDown: (count: number) => void;
-  close: () => void;
+  close: (val?: string) => void;
   getSelectedCommand: () => SlashCommand | null;
 }
 
 export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] = []): SlashMenuState {
   const [_isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<string | null>(null);
 
   const filteredCommands = useMemo(() => {
     if (!inputValue.startsWith("/")) return [];
@@ -29,7 +30,7 @@ export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] =
     return merged.filter((c) => c.name.startsWith(query));
   }, [inputValue, extraCommands]);
 
-  const isOpen = _isOpen && filteredCommands.length > 0;
+  const isOpen = _isOpen && filteredCommands.length > 0 && inputValue !== dismissedAt;
 
   const handleInputChange = useCallback(
     (value: string, setInputValue: (v: string) => void) => {
@@ -52,10 +53,11 @@ export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] =
     setSelectedIndex((i) => Math.min(count - 1, i + 1));
   }, []);
 
-  const close = useCallback(() => {
+  const close = useCallback((val?: string) => {
     setIsOpen(false);
     setSelectedIndex(0);
-  }, []);
+    setDismissedAt(val ?? inputValue);
+  }, [inputValue]);
 
   const getSelectedCommand = useCallback((): SlashCommand | null => {
     return filteredCommands[selectedIndex] ?? null;
