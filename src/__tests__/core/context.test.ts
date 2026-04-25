@@ -106,7 +106,7 @@ describe("ContextManager", () => {
     });
 
     it("clears persona when called with undefined", () => {
-      const persona = { name: "bot", prompt: "Be a bot.", version: 1 };
+      const persona = { name: "bot", prompt: "Be a bot." };
       const mgr = new ContextManager({ model: "claude-opus-4-6", persona });
       mgr.updatePersona(undefined);
       expect(mgr.buildSystemPrompt()).not.toContain("Be a bot.");
@@ -128,7 +128,7 @@ describe("ContextManager", () => {
     });
 
     it("disabled segment still shows tokens but does not count toward totalTokens", () => {
-      const persona = { name: "bot", prompt: "A".repeat(400), version: 1 };
+      const persona = { name: "bot", prompt: "A".repeat(400) };
       const mgr = new ContextManager({ model: "claude-opus-4-6", persona });
       const before = mgr.getUsage([]).totalTokens;
       mgr.toggleSegment("persona");

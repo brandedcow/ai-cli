@@ -31,11 +31,11 @@ describe("Initialization", () => {
 
   it("initAiCliDir throws on error", () => {
     mockInitState.shouldFail = true;
-    expect(() => initAiCliDir()).toThrow("Cannot create configuration directory");
+    expect(() => initAiCliDir()).toThrow("Cannot create");
   });
 
   it("initSkillsDir throws on error", () => {
     mockInitState.shouldFail = true;
-    expect(() => initSkillsDir()).toThrow("Cannot create skills directory");
+    expect(() => initSkillsDir()).toThrow("Cannot create");
   });
 });

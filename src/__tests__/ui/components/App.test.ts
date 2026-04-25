@@ -25,10 +25,10 @@ vi.mock("../../../core/chat.js", () => ({
 vi.mock("../../../core/persona.js", () => ({
   loadPersona: vi.fn((name: string) => ({ name, prompt: `prompt for ${name}`, description: `desc for ${name}` })),
   listPersonas: vi.fn(() => ["concise", "expert", "socratic"]),
-  createPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
+  createPersona: vi.fn((name: string) => `/mock/personas/${name}.md`),
   removePersona: vi.fn(),
-  getPersonaFilePath: vi.fn((name: string) => `/mock/personas/${name}.yml`),
-  saveInterviewPersona: vi.fn((name: string) => `/mock/personas/${name}.yml`),
+  getPersonaFilePath: vi.fn((name: string) => `/mock/personas/${name}.md`),
+  saveInterviewPersona: vi.fn((name: string) => `/mock/personas/${name}.md`),
   extractPersonaFromLLMOutput: vi.fn(),
   PERSONA_INTERVIEW_SYSTEM_PROMPT: "mock interview prompt",
   AI_CLI_DIR: "/mock/dir",
@@ -441,7 +441,7 @@ describe("App - Persona Interview", () => {
       .mockReturnValueOnce(null)
       .mockReturnValueOnce({ raw: "name: mybot\n...", persona: generatedPersona });
 
-    vi.mocked(saveInterviewPersona).mockReturnValue("/mock/personas/mybot.yml");
+    vi.mocked(saveInterviewPersona).mockReturnValue("/mock/personas/mybot.md");
 
     const { lastFrame, stdin } = render(
       React.createElement(App, {
