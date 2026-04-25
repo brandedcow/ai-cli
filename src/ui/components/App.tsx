@@ -24,15 +24,17 @@ import { getPersonaFilePath } from "../../core/persona.js";
 import { loadSkill, listSkills, removeSkill } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
 import { inferLanguage } from "../../utils/files.js";
-import type { AppProps } from "../types.js";
+import type { AppProps, AppMode } from "../types.js";
 
 export function App({ model, provider, persona: initialPersona, contextManager }: AppProps) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const columns = stdout?.columns ?? 80;
 
+  const [mode, setMode] = useState<AppMode>("normal");
+
   const chat = useChatManager();
-  const tools = useToolCoordinator();
+  const tools = useToolCoordinator(mode);
   const persona = usePersonaLifecycle(initialPersona);
   const skill = useSkillLifecycle();
 
@@ -51,6 +53,13 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
     }
   }, [chat.isLoading, persona.isLoading, skill.isLoading, chat.llmMessages]);
+
+  // Sync plan mode segment with context manager
+  useEffect(() => {
+    contextManagerRef.current.setPlanMode(mode === "plan");
+    setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   const slashMenu = useSlashMenu(inputValue, skill.skillCommands);
   const fileMenu = useFileMenu(inputValue);
@@ -292,6 +301,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
 
   useInput(
     (char, key) => {
+      // Shift-Tab sends \x1b[Z; ink maps it to key.shift=true + key.tab=true
+      if (key.tab && key.shift) {
+        setMode((prev) => prev === "normal" ? "plan" : prev === "plan" ? "auto" : "normal");
+        return;
+      }
+
       if (key.escape) {
         if (chat.isLoading || persona.isLoading || skill.isLoading) {
           handleCancel();
@@ -527,6 +542,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           model={model}
           persona={persona.persona?.name}
           usage={contextUsage}
+          mode={mode}
         />
       )}
     </Box>

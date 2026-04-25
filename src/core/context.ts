@@ -1,4 +1,4 @@
-import { BASE_SYSTEM_PROMPT, MODEL_CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW, loadClaudeMdWithPath } from "./config.js";
+import { BASE_SYSTEM_PROMPT, MODEL_CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW, PLAN_MODE_PROMPT, loadClaudeMdWithPath } from "./config.js";
 import { getToolsSummary } from "../tools/index.js";
 import type { Persona } from "./persona.js";
 import type { ProviderMessage } from "../providers/types.js";
@@ -33,6 +33,7 @@ export class ContextManager {
   private personaPrompt: string | undefined;
   private customPrompt: string | undefined;
   private contextWindow: number;
+  private planModeEnabled = false;
 
   constructor(opts: {
     model: string;
@@ -68,6 +69,10 @@ export class ContextManager {
     this.personaPrompt = persona?.prompt;
   }
 
+  setPlanMode(enabled: boolean): void {
+    this.planModeEnabled = enabled;
+  }
+
   /** Replaces buildSystemPrompt() — respects toggle state. */
   buildSystemPrompt(): string {
     const personaPrefix =
@@ -79,7 +84,8 @@ export class ContextManager {
       (this.toggles.claudeMd && this.claudeMdContent) ||
       BASE_SYSTEM_PROMPT;
     const toolsSuffix = this.toggles.tools ? getToolsSummary() : "";
-    return `${personaPrefix}${base}${toolsSuffix}`;
+    const planModeSuffix = this.planModeEnabled ? PLAN_MODE_PROMPT : "";
+    return `${personaPrefix}${base}${toolsSuffix}${planModeSuffix}`;
   }
 
   /** Estimate context usage. Messages are passed in (not stored internally). */

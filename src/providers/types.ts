@@ -3,7 +3,8 @@ import type { ToolStatus } from "../tools/index.js";
 export type ToolConfirmAction =
   | { action: "allow"; text?: string }
   | { action: "discuss" }
-  | { action: "decline" };
+  | { action: "decline" }
+  | { action: "block"; message: string };
 
 export interface StreamResult {
   text: string;

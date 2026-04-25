@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 import type { ContextUsage } from "../../core/context.js";
+import type { AppMode } from "../types.js";
 
 const BAR_WIDTH = 20;
 
@@ -17,9 +18,10 @@ interface InfoBarProps {
   model: string;
   persona?: string;
   usage: ContextUsage;
+  mode?: AppMode;
 }
 
-export function InfoBar({ model, persona, usage }: InfoBarProps) {
+export function InfoBar({ model, persona, usage, mode }: InfoBarProps) {
   const bar = formatBar(usage.totalPct);
   const barColor =
     usage.totalPct > 80 ? "red" : usage.totalPct > 60 ? "yellow" : "green";
@@ -38,12 +40,24 @@ export function InfoBar({ model, persona, usage }: InfoBarProps) {
       {/* Spacer fills the gap */}
       <Box flexGrow={1} />
 
-      {/* Right: model + optional persona */}
+      {/* Right: model + optional persona + optional mode */}
       <Text color="white">{model}</Text>
       {persona && (
         <>
           <Text color="gray"> │ </Text>
           <Text color="magenta">{persona}</Text>
+        </>
+      )}
+      {mode === "plan" && (
+        <>
+          <Text color="gray"> │ </Text>
+          <Text color="#FFA500">plan</Text>
+        </>
+      )}
+      {mode === "auto" && (
+        <>
+          <Text color="gray"> │ </Text>
+          <Text color="green">auto</Text>
         </>
       )}
     </Box>

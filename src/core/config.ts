@@ -5,6 +5,7 @@ import { getToolsSummary } from "../tools/index.js";
 import type { Persona } from "./persona.js";
 
 export const DEFAULT_MODEL = "claude-opus-4-6";
+export const PLAN_MODE_PROMPT = `\n\n## Plan Mode\nYou are in plan mode. Do not execute any tools or take actions. Instead: ask clarifying questions to fully understand the task, then produce a detailed step-by-step implementation plan. Describe what you would do and why, but do not do it.`;
 export const BASE_SYSTEM_PROMPT = "You are an AI assistant with access to the local system. You can perform shell operations, manage files, monitor processes, and more. If a tool result indicates the action was denied or failed, acknowledge it honestly — never claim the action was performed.";
 export const MAX_TOKENS = 64000;
 export const MAX_LOOP_ITERATIONS = 50;

@@ -57,6 +57,9 @@ export async function runToolCalls(
       const result = await registry.executeTool(name, context, input);
       ok = !result.isError;
       content = result.content;
+    } else if (confirmed.action === "block") {
+      ok = false;
+      content = confirmed.message;
     } else {
       ok = false;
       content = confirmed.action === "decline"
@@ -68,7 +71,11 @@ export async function runToolCalls(
       confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
 
     onToolCall?.(name, input, content, status);
-    results.push({ id, content, isError: confirmed.action !== "allow" || !ok });
+    const isError =
+      confirmed.action === "decline" ||
+      confirmed.action === "discuss" ||
+      (confirmed.action === "allow" && !ok);
+    results.push({ id, content, isError });
 
     if (confirmed.action === "decline") {
       cancelRequested = true;

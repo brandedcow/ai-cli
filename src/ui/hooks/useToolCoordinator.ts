@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import type { ToolConfirmAction } from "../../providers/types.js";
 import type { AppEvent } from "../../types/events.js";
+import type { AppMode } from "../types.js";
 
 export interface ToolCoordinator {
   pendingConfirm: { name: string; input: Record<string, unknown> } | null;
@@ -9,7 +10,7 @@ export interface ToolCoordinator {
   cancelPending: () => void;
 }
 
-export function useToolCoordinator(): ToolCoordinator {
+export function useToolCoordinator(mode: AppMode = "normal"): ToolCoordinator {
   const [pendingConfirm, setPendingConfirm] = useState<{
     name: string;
     input: Record<string, unknown>;
@@ -19,13 +20,20 @@ export function useToolCoordinator(): ToolCoordinator {
   const pendingConfirmRef = useRef<{ name: string; input: Record<string, unknown> } | null>(null);
 
   const onToolConfirm = useCallback(
-    (name: string, input: Record<string, unknown>): Promise<ToolConfirmAction> =>
-      new Promise((resolve) => {
+    (name: string, input: Record<string, unknown>): Promise<ToolConfirmAction> => {
+      if (mode === "plan") {
+        return Promise.resolve({ action: "block", message: "[tool not available in plan mode]" });
+      }
+      if (mode === "auto") {
+        return Promise.resolve({ action: "allow" });
+      }
+      return new Promise((resolve) => {
         confirmResolveRef.current = resolve;
         pendingConfirmRef.current = { name, input };
         setPendingConfirm({ name, input });
-      }),
-    []
+      });
+    },
+    [mode]
   );
 
   const handleConfirm = useCallback(
