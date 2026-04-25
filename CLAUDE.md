@@ -31,6 +31,7 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 | `context.ts` | `ContextManager` class — owns segment toggle state, token estimation (char/4), `buildSystemPrompt()`, `getUsage()`, `trimHistory()` |
 | `persona.ts` | YAML personas in `~/.ai-cli/personas/` — create/edit/persist with history and LLM interview mode |
 | `skills.ts` | Markdown skill prompts in `~/.ai-cli/skills/` — injected into system prompt |
+| `resource_manager.ts` | Generic `ResourceManager<T>` base class for file-backed resources (personas, skills) — handles CRUD, YAML frontmatter parsing, atomic writes |
 | `commands.ts` | Slash command definitions (`/help`, `/clear`, `/model`, `/persona`, `/skill`, `/context`, `/tools`, `/exit`) |
 
 ### Providers (`src/providers/`)
@@ -39,7 +40,7 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 
 ### Tools (`src/tools/`)
 
-Five built-in tools: `shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`. Defined as JSON Schema in `definitions.ts`, executed in `execute.ts`.
+Ten built-in tools in `handlers/`: `shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`, `svc_control`, `pkg_manager`, `perm_admin`, `cron_manager`, `log_streamer`. Definitions live as JSON Schema alongside each handler; `registry.ts` maps names to executors.
 
 Key safety rules:
 - `isSafePath()` in `utils/paths.ts` — allows writes only to cwd, `~/.ai-cli/`, or OS temp dir
@@ -50,7 +51,14 @@ Key safety rules:
 
 ### UI (`src/ui/`)
 
-React/ink terminal UI. `App.tsx` owns all state: chat history (`AppEvent[]` from `src/types/events.ts`), streaming text, tool call confirmations, persona/skill/context menus, slash command menu. `EventRenderer.tsx` renders the `AppEvent` union type into the appropriate component. Streaming content (text + thinking blocks) renders in real-time. Key sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`, `OutputPanel.tsx`, `ActionBar.tsx`, `ContextMenu.tsx`. Custom hooks in `hooks/` handle menu navigation (`usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`, `useContextMenu`).
+React/ink terminal UI. `App.tsx` composes state from domain hooks and delegates rendering to `EventRenderer.tsx` (renders the `AppEvent` union) and sub-components: `Message.tsx`, `ToolCall.tsx`, `ConfirmBar.tsx`, `FileWriteConfirmBar.tsx`, `OutputPanel.tsx`, `InputBar.tsx`, `ContextMenu.tsx`, `ActiveToolOverlay.tsx`, `ChatScrollRegion.tsx`.
+
+Key hooks in `hooks/`:
+- `useChatManager` — owns `AppEvent[]`, streaming state, `llmMessages`, abort/cancel, `startTurn()`/`cancelTurn()`
+- `useToolCoordinator` — bridges provider's `onToolConfirm` callback to React state via a `Promise` resolve ref
+- `usePersonaLifecycle` — persona load/switch/remove and LLM interview state machine
+- `useSkillLifecycle` — skill list, LLM-driven skill generation, refresh
+- Menu hooks: `usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`, `useContextMenu`, `useFileMenu`
 
 `App.tsx` holds `ContextManager` in a `useRef` and `contextUsage: ContextUsage` in `useState`. Usage refreshes when `isLoading` flips false (turn boundary) or on segment toggle. `InfoBar` renders a scalable usage bar (left) + model/persona (right). `/context` opens `ContextMenu` for segment toggles and history trimming. `PickerUI.tsx` is a shared generic picker component used by multiple menus; `ConfirmationItem.tsx` is a shared styled confirmation row. `FileMenu.tsx` + `useFileMenu` hook implement `@`-triggered fuzzy file picker — typing `@` in the input scans cwd via `scanFiles()` and shows a filterable list.
 
