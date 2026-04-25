@@ -1,15 +1,12 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { readFileSync } from "fs";
 import { resolve } from "path";
-import { Box, useApp, useInput, useStdout } from "ink";
+import { Box, Text, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
-import { StreamingMessage } from "./Message.js";
-import { ActionBar } from "./ActionBar.js";
-import { EventRenderer } from "./EventRenderer.js";
-import { SlashCommandMenu } from "./SlashCommandMenu.js";
-import { PersonaMenu } from "./PersonaMenu.js";
 import { ContextMenu } from "./ContextMenu.js";
-import { FileMenu } from "./FileMenu.js";
+import { MenuPicker } from "./MenuPicker.js";
+import { ChatScrollRegion } from "./ChatScrollRegion.js";
+import { ActiveToolOverlay } from "./ActiveToolOverlay.js";
 import { useSlashMenu } from "../hooks/useSlashMenu.js";
 import { usePersonaMenu } from "../hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "../hooks/usePersonaSubcommandMenu.js";
@@ -22,9 +19,9 @@ import { usePersonaLifecycle } from "../hooks/usePersonaLifecycle.js";
 import { useSkillLifecycle } from "../hooks/useSkillLifecycle.js";
 import { ALL_COMMANDS } from "../../core/commands.js";
 import { listPersonas, loadPersona } from "../../core/chat.js";
-import { type ContextUsage } from "../../core/context.js";
+import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { getPersonaFilePath } from "../../core/persona.js";
-import { loadSkill, listSkills, removeSkill, getSkillFilePath } from "../../core/skills.js";
+import { loadSkill, listSkills, removeSkill } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
 import { inferLanguage } from "../../utils/files.js";
 import type { AppProps } from "../types.js";
@@ -45,8 +42,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const [contextUsage, setContextUsage] = useState<ContextUsage>(() =>
     contextManager.getUsage([])
   );
-  const [trimInputActive, setTrimInputActive] = useState(false);
-  const [trimInputValue, setTrimInputValue] = useState("");
+  const [clearCount, setClearCount] = useState(0);
   const contextMenu = useContextMenu();
 
   // Refresh context usage at turn boundaries
@@ -118,6 +114,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           process.stdout.write("\x1B[3J\x1B[H");
           chat.clearHistory(contextManagerRef.current);
           setContextUsage(contextManagerRef.current.getUsage([]));
+          setClearCount((c) => c + 1);
           break;
         case "context":
           if (!chat.isLoading) contextMenu.open();
@@ -305,6 +302,37 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         if (personaMenu.isOpen) personaMenu.close();
         if (skillMenu.isOpen) skillMenu.close();
         if (contextMenu.isOpen) contextMenu.close();
+        return;
+      }
+
+      if (contextMenu.isOpen) {
+        if (key.upArrow) { contextMenu.moveUp(); return; }
+        if (key.downArrow) { contextMenu.moveDown(contextMenu.totalItems); return; }
+        if (key.return) {
+          if (contextMenu.selectedIndex === 3) { // Trim row
+            if (contextMenu.trimInputActive) {
+              contextMenu.executeTrim(contextManagerRef.current, chat);
+              setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
+            } else {
+              contextMenu.toggleTrim();
+            }
+          }
+          return;
+        }
+        if (char === " ") {
+          const keys: SegmentKey[] = ["claudeMd", "persona", "tools"];
+          const segKey = keys[contextMenu.selectedIndex];
+          if (segKey) {
+            contextManagerRef.current.toggleSegment(segKey);
+            setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
+          }
+          return;
+        }
+        if (contextMenu.trimInputActive) {
+          contextMenu.handleTrimInput(char, key);
+          return;
+        }
+        return; // Don't allow other input when context menu is open
       }
 
       if (slashMenu.isOpen) {
@@ -378,32 +406,111 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           }
         }
       }
-
-      if (contextMenu.isOpen) {
-        if (key.upArrow) { contextMenu.moveUp(); return; }
-        if (key.downArrow) { contextMenu.moveDown(contextMenu.totalItems); return; }
-        if (key.return) {
-          // Context menu selection logic
-        }
-      }
     },
     { isActive: true },
   );
 
+  const activeMenu = useMemo(() => {
+    if (slashMenu.isOpen) {
+      return (
+        <MenuPicker
+          items={slashMenu.filteredCommands}
+          selectedIndex={slashMenu.selectedIndex}
+          renderItem={(cmd, isSelected) => (
+            <Box>
+              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{"/" + cmd.name}</Text>
+              <Text color="gray">{" — " + cmd.description}</Text>
+            </Box>
+          )}
+        />
+      );
+    }
+    if (fileMenu.isOpen) {
+      return (
+        <MenuPicker
+          items={fileMenu.filteredFiles}
+          selectedIndex={fileMenu.selectedIndex}
+          renderItem={(file, isSelected) => (
+            <Box>
+              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{file.relativePath}</Text>
+            </Box>
+          )}
+        />
+      );
+    }
+    if (personaSubMenu.isOpen) {
+      return (
+        <MenuPicker
+          items={personaSubMenu.filteredItems}
+          selectedIndex={personaSubMenu.selectedIndex}
+          renderItem={(item, isSelected) => (
+            <Box>
+              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{item.name}</Text>
+              {item.description && <Text color="gray">{" — " + item.description}</Text>}
+            </Box>
+          )}
+        />
+      );
+    }
+    if (personaMenu.isOpen) {
+      return (
+        <MenuPicker
+          items={personaMenu.filteredItems}
+          selectedIndex={personaMenu.selectedIndex}
+          renderItem={(item, isSelected) => (
+            <Box>
+              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{item.name}</Text>
+              {item.description && <Text color="gray">{" — " + item.description}</Text>}
+            </Box>
+          )}
+        />
+      );
+    }
+    if (skillMenu.isOpen) {
+      return (
+        <MenuPicker
+          items={skillMenu.filteredItems}
+          selectedIndex={skillMenu.selectedIndex}
+          renderItem={(item, isSelected) => (
+            <Box>
+              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{item.name}</Text>
+              {item.description && <Text color="gray">{" — " + item.description}</Text>}
+            </Box>
+          )}
+        />
+      );
+    }
+    if (contextMenu.isOpen) {
+      return (
+        <ContextMenu
+          usage={contextUsage}
+          selectedIndex={contextMenu.selectedIndex}
+          trimInputActive={contextMenu.trimInputActive}
+          trimInputValue={contextMenu.trimInputValue}
+        />
+      );
+    }
+    return null;
+  }, [slashMenu, fileMenu, personaSubMenu, personaMenu, skillMenu, contextMenu, contextUsage]);
+
   return (
     <Box flexDirection="column" width={columns}>
-      <Box flexDirection="column">
-        {chat.events.slice(-30).map((event, i) => (
-          <EventRenderer key={chat.events.length - Math.min(chat.events.length, 30) + i} event={event} />
-        ))}
-      </Box>
-      {(chat.isLoading || persona.isLoading || skill.isLoading) && (
-        <StreamingMessage
-          content={chat.streamingContent || persona.streamingContent || skill.streamingContent}
-          thought={chat.streamingThought}
-        />
-      )}
-      <ActionBar
+      <ChatScrollRegion
+        key={clearCount}
+        events={chat.events}
+        streamingContent={chat.streamingContent || persona.streamingContent || skill.streamingContent}
+        streamingThought={chat.streamingThought}
+        isLoading={chat.isLoading || persona.isLoading || skill.isLoading}
+      />
+      
+      {activeMenu}
+
+      <ActiveToolOverlay
         pendingConfirm={tools.pendingConfirm}
         onConfirm={handleConfirm}
         inputValue={inputValue}
@@ -411,39 +518,8 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         onSubmit={handleSubmit}
         isLoading={chat.isLoading || persona.isLoading || skill.isLoading}
       />
-      {slashMenu.isOpen ? (
-        <SlashCommandMenu
-          commands={slashMenu.filteredCommands}
-          selectedIndex={slashMenu.selectedIndex}
-        />
-      ) : fileMenu.isOpen ? (
-        <FileMenu
-          files={fileMenu.filteredFiles}
-          selectedIndex={fileMenu.selectedIndex}
-        />
-      ) : personaSubMenu.isOpen ? (
-        <PersonaMenu
-          items={personaSubMenu.filteredItems}
-          selectedIndex={personaSubMenu.selectedIndex}
-        />
-      ) : personaMenu.isOpen ? (
-        <PersonaMenu
-          items={personaMenu.filteredItems}
-          selectedIndex={personaMenu.selectedIndex}
-        />
-      ) : skillMenu.isOpen ? (
-        <PersonaMenu
-          items={skillMenu.filteredItems}
-          selectedIndex={skillMenu.selectedIndex}
-        />
-      ) : contextMenu.isOpen ? (
-        <ContextMenu
-          usage={contextUsage}
-          selectedIndex={contextMenu.selectedIndex}
-          trimInputActive={trimInputActive}
-          trimInputValue={trimInputValue}
-        />
-      ) : persona.personaCreation ? (
+
+      {persona.personaCreation ? (
         <InterviewModeBar name={persona.personaCreation.name} />
       ) : (
         <InfoBar

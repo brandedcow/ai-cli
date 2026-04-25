@@ -153,6 +153,7 @@ export class ContextManager {
    * Ensures the result starts with a user turn (API requirement).
    */
   trimHistory(messages: ProviderMessage[], keepLast: number): ProviderMessage[] {
+    if (keepLast <= 0) return [];
     if (messages.length <= keepLast) return messages;
     const trimmed = messages.slice(-keepLast);
     if (trimmed.length > 0 && trimmed[0]?.role === "assistant") {
@@ -160,6 +161,7 @@ export class ContextManager {
     }
     return trimmed;
   }
+
 
   /** System segments that have content — used for startup summary. */
   getStartupSegments(): SegmentUsage[] {

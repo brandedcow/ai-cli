@@ -46,7 +46,7 @@ export function usePersonaMenu(
   const isOpen =
     partialArg !== null &&
     filteredItems.length > 0 &&
-    inputValue !== dismissedAt;
+    (dismissedAt === null || (inputValue !== dismissedAt && inputValue.length > dismissedAt.length));
 
   const moveUp = useCallback(() => {
     setSelectedIndex((i) => Math.max(0, i - 1));

@@ -20,20 +20,24 @@ export interface ChatManager {
     contextManager: ContextManager,
     onToolConfirm: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>
   ) => Promise<void>;
-  cancelTurn: () => string; // Returns the input to restore
-  pushEvent: (event: AppEvent) => void;
+  cancelTurn: () => string;
+  pushEvent: (event: Omit<AppEvent, "id">) => void;
   clearHistory: (contextManager: ContextManager) => void;
   onAssistantTurn: (thought: string, text: string) => void;
   onToolCall: (name: string, input: Record<string, unknown>, result: string, status: ToolStatus) => void;
+  overwriteHistory: (messages: ProviderMessage[]) => void;
 }
 
 export function useChatManager(): ChatManager {
   const [events, setEvents] = useState<AppEvent[]>([]);
+  const [llmMessages, setLlmMessages] = useState<ProviderMessage[]>([]);
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingThought, setStreamingThought] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const llmMessagesRef = useRef<ProviderMessage[]>([]);
+  const eventIdRef = useRef(0);
+  const nextId = () => `ev-${++eventIdRef.current}`;
+
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Snapshots for cancellation
@@ -41,33 +45,41 @@ export function useChatManager(): ChatManager {
   const llmSnapshotRef = useRef<ProviderMessage[]>([]);
   const inputSnapshotRef = useRef<string>("");
 
-  const pushEvent = useCallback((event: AppEvent) => {
-    setEvents((prev) => [...prev, event]);
+  const pushEvent = useCallback((event: Omit<AppEvent, "id">) => {
+    setEvents((prev) => [...prev, { ...event, id: nextId() } as AppEvent]);
   }, []);
 
   const onAssistantTurn = useCallback((thought: string, text: string) => {
     setStreamingContent("");
     setStreamingThought("");
-    if (thought) setEvents((prev) => [...prev, { type: "thinking", text: thought }]);
-    if (text) setEvents((prev) => [...prev, { type: "assistant", text }]);
+    setEvents((prev) => {
+      const next = [...prev];
+      if (thought) next.push({ type: "thinking", text: thought, id: nextId() });
+      if (text) next.push({ type: "assistant", text, id: nextId() });
+      return next;
+    });
   }, []);
 
   const onToolCall = useCallback(
     (name: string, input: Record<string, unknown>, result: string, status: ToolStatus) => {
-      setEvents((prev) => [...prev, { type: "tool_call", name, input, result, status }]);
+      setEvents((prev) => [...prev, { type: "tool_call", name, input, result, status, id: nextId() }]);
     },
     []
   );
 
+  const overwriteHistory = useCallback((messages: ProviderMessage[]) => {
+    setLlmMessages(messages);
+  }, []);
+
   const clearHistory = useCallback((contextManager: ContextManager) => {
-    llmMessagesRef.current = [];
-    setEvents([{ type: "assistant", text: "Conversation history cleared." }]);
+    setLlmMessages([]);
+    setEvents([{ type: "assistant", text: "Conversation history cleared.", id: nextId() }]);
   }, []);
 
   const cancelTurn = useCallback(() => {
     abortControllerRef.current?.abort();
     setEvents((prev) => prev.slice(0, eventsSnapshotRef.current));
-    llmMessagesRef.current = llmSnapshotRef.current;
+    setLlmMessages(llmSnapshotRef.current);
     const restoredInput = inputSnapshotRef.current;
     
     setStreamingContent("");
@@ -87,11 +99,8 @@ export function useChatManager(): ChatManager {
       onToolConfirm: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>
     ) => {
       // Take snapshots
-      setEvents((prev) => {
-        eventsSnapshotRef.current = prev.length;
-        return prev;
-      });
-      llmSnapshotRef.current = [...llmMessagesRef.current];
+      eventsSnapshotRef.current = events.length;
+      llmSnapshotRef.current = [...llmMessages];
       inputSnapshotRef.current = userInput;
 
       abortControllerRef.current = new AbortController();
@@ -101,12 +110,16 @@ export function useChatManager(): ChatManager {
       setStreamingContent("");
       setStreamingThought("");
 
-      setEvents((prev) => [...prev, { type: "user", text: userInput }]);
-      llmMessagesRef.current = [...llmMessagesRef.current, { role: "user", content: expandedInput }];
+      const userMsgEvent: AppEvent = { type: "user", text: userInput, id: nextId() };
+      const userLlmMsg: ProviderMessage = { role: "user", content: expandedInput };
+
+      setEvents((prev) => [...prev, userMsgEvent]);
+      const initialMsgs = [...llmMessages, userLlmMsg];
+      setLlmMessages(initialMsgs);
 
       try {
         const { text: reply, thought, messages: updatedMessages } = await streamResponse(
-          llmMessagesRef.current,
+          initialMsgs,
           model,
           contextManager.buildSystemPrompt(),
           provider,
@@ -125,16 +138,20 @@ export function useChatManager(): ChatManager {
 
         if (signal.aborted) return;
 
-        llmMessagesRef.current = updatedMessages;
+        setLlmMessages(updatedMessages);
         if (reply) {
-          if (thought) setEvents((prev) => [...prev, { type: "thinking", text: thought }]);
-          setEvents((prev) => [...prev, { type: "assistant", text: reply }]);
+          setEvents((prev) => {
+            const next = [...prev];
+            if (thought) next.push({ type: "thinking", text: thought, id: nextId() });
+            next.push({ type: "assistant", text: reply, id: nextId() });
+            return next;
+          });
         }
       } catch (err) {
         if (signal.aborted) return;
         setEvents((prev) => [
           ...prev,
-          { type: "assistant", text: `Error: ${err instanceof Error ? err.message : String(err)}` },
+          { type: "assistant", text: `Error: ${err instanceof Error ? err.message : String(err)}`, id: nextId() },
         ]);
       } finally {
         if (!signal.aborted) {
@@ -144,7 +161,7 @@ export function useChatManager(): ChatManager {
         }
       }
     },
-    [onAssistantTurn, onToolCall]
+    [events.length, llmMessages, onAssistantTurn, onToolCall]
   );
 
   return useMemo(() => ({
@@ -152,12 +169,13 @@ export function useChatManager(): ChatManager {
     streamingContent,
     streamingThought,
     isLoading,
-    llmMessages: llmMessagesRef.current,
+    llmMessages,
     startTurn,
     cancelTurn,
     pushEvent,
     clearHistory,
     onAssistantTurn,
     onToolCall,
-  }), [events, streamingContent, streamingThought, isLoading, startTurn, cancelTurn, pushEvent, clearHistory, onAssistantTurn, onToolCall]);
+    overwriteHistory,
+  }), [events, streamingContent, streamingThought, isLoading, llmMessages, startTurn, cancelTurn, pushEvent, clearHistory, onAssistantTurn, onToolCall, overwriteHistory]);
 }

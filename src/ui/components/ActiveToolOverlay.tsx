@@ -1,9 +1,10 @@
+import React from "react";
 import type { ToolConfirmAction } from "../../core/chat.js";
 import { InputBar } from "./InputBar.js";
 import { ConfirmBar } from "./ConfirmBar.js";
 import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";
 
-interface ActionBarProps {
+interface ActiveToolOverlayProps {
   pendingConfirm: { name: string; input: Record<string, unknown> } | null;
   onConfirm: (result: ToolConfirmAction) => void;
   inputValue: string;
@@ -12,14 +13,14 @@ interface ActionBarProps {
   isLoading: boolean;
 }
 
-export function ActionBar({
+export function ActiveToolOverlay({
   pendingConfirm,
   onConfirm,
   inputValue,
   onChange,
   onSubmit,
   isLoading,
-}: ActionBarProps) {
+}: ActiveToolOverlayProps) {
   if (
     pendingConfirm &&
     pendingConfirm.name === "file_manager" &&
@@ -53,4 +54,3 @@ export function ActionBar({
     />
   );
 }
-

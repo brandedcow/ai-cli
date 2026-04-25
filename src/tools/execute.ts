@@ -269,22 +269,30 @@ function handleLogStreamer(input: ToolInput): string {
   }
 }
 
+type ToolHandler = (input: ToolInput) => string;
+
+const TOOL_HANDLERS: Map<string, ToolHandler> = new Map([
+  ["shell_exec", handleShellExec],
+  ["file_manager", handleFileManager],
+  ["proc_monitor", handleProcMonitor],
+  ["sys_telemetry", handleSysTelemetry],
+  ["net_tool", handleNetTool],
+  ["svc_control", handleSvcControl],
+  ["pkg_manager", handlePkgManager],
+  ["perm_admin", handlePermAdmin],
+  ["cron_manager", handleCronManager],
+  ["log_streamer", handleLogStreamer],
+]);
+
 export function executeTool(name: string, input: ToolInput): { ok: boolean; result: string } {
   try {
-    switch (name) {
-      case "shell_exec":    return { ok: true, result: handleShellExec(input) };
-      case "file_manager":  return { ok: true, result: handleFileManager(input) };
-      case "proc_monitor":  return { ok: true, result: handleProcMonitor(input) };
-      case "sys_telemetry": return { ok: true, result: handleSysTelemetry(input) };
-      case "net_tool":      return { ok: true, result: handleNetTool(input) };
-      case "svc_control":   return { ok: true, result: handleSvcControl(input) };
-      case "pkg_manager":   return { ok: true, result: handlePkgManager(input) };
-      case "perm_admin":    return { ok: true, result: handlePermAdmin(input) };
-      case "cron_manager":  return { ok: true, result: handleCronManager(input) };
-      case "log_streamer":  return { ok: true, result: handleLogStreamer(input) };
-      default:              return { ok: false, result: `Unknown tool: ${name}` };
+    const handler = TOOL_HANDLERS.get(name);
+    if (!handler) {
+      return { ok: false, result: `Unknown tool: ${name}` };
     }
+    return { ok: true, result: handler(input) };
   } catch (err: unknown) {
     return { ok: false, result: err instanceof Error ? err.message : String(err) };
   }
 }
+

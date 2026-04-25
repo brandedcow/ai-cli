@@ -30,7 +30,7 @@ export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] =
     return merged.filter((c) => c.name.startsWith(query));
   }, [inputValue, extraCommands]);
 
-  const isOpen = _isOpen && filteredCommands.length > 0 && inputValue !== dismissedAt;
+  const isOpen = _isOpen && filteredCommands.length > 0 && (dismissedAt === null || (inputValue !== dismissedAt && inputValue.length > dismissedAt.length));
 
   const handleInputChange = useCallback(
     (value: string, setInputValue: (v: string) => void) => {
