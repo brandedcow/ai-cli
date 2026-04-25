@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import { streamResponse } from "../../core/chat.js";
-import type { AppEvent } from "../../types/events.js";
+import type { AppEvent, AppEventWithoutId } from "../../types/events.js";
 import type { ProviderMessage } from "../../providers/types.js";
 import type { ToolStatus } from "../../tools/index.js";
 import type { ContextManager } from "../../core/context.js";
@@ -22,7 +22,7 @@ export interface ChatManager {
     onToolConfirm: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>
   ) => Promise<void>;
   cancelTurn: () => string;
-  pushEvent: (event: Omit<AppEvent, "id">) => void;
+  pushEvent: (event: AppEventWithoutId) => void;
   clearHistory: (contextManager: ContextManager) => void;
   onAssistantTurn: (thought: string, text: string) => void;
   onToolCall: (name: string, input: Record<string, unknown>, result: string, status: ToolStatus) => void;
@@ -46,7 +46,7 @@ export function useChatManager(): ChatManager {
   const llmSnapshotRef = useRef<ProviderMessage[]>([]);
   const inputSnapshotRef = useRef<string>("");
 
-  const pushEvent = useCallback((event: Omit<AppEvent, "id">) => {
+  const pushEvent = useCallback((event: AppEventWithoutId) => {
     setEvents((prev) => [...prev, { ...event, id: nextId() } as AppEvent]);
   }, []);
 

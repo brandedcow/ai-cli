@@ -8,7 +8,7 @@ import {
   type Skill 
 } from "../../core/skills.js";
 import { streamInterview } from "../../core/chat.js";
-import type { AppEvent } from "../../types/events.js";
+import type { AppEvent, AppEventWithoutId } from "../../types/events.js";
 
 export interface SkillLifecycle {
   availableSkills: { name: string; description?: string }[];
@@ -19,7 +19,7 @@ export interface SkillLifecycle {
     name: string, 
     model: string, 
     provider: string, 
-    pushEvent: (event: AppEvent) => void
+    pushEvent: (event: AppEventWithoutId) => void
   ) => Promise<void>;
   cancelGeneration: () => void;
   refreshSkills: () => void;
@@ -72,7 +72,7 @@ export function useSkillLifecycle(): SkillLifecycle {
       name: string,
       model: string,
       provider: string,
-      pushEvent: (event: AppEvent) => void
+      pushEvent: (event: AppEventWithoutId) => void
     ) => {
       const systemPrompt = `You are a skill prompt generator for an AI CLI tool. Given a skill name, output ONLY a concise prompt body (3–6 sentences) that will be prepended to the user's next message. The prompt should give the AI specific instructions for that task. Output nothing else — no markdown headers, no frontmatter, no explanation.`;
       

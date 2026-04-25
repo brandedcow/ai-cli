@@ -4,7 +4,7 @@ import { getCommandLabel } from "./ToolCall.js";
 export type ConfirmationRecord = {
   name: string;
   input: Record<string, unknown>;
-  action: "allow" | "discuss" | "decline";
+  action: "allow" | "discuss" | "decline" | "block";
   text?: string;
 };
 
@@ -16,6 +16,8 @@ export function ConfirmationItem({ record }: { record: ConfirmationRecord }) {
       ? { label: "ALLOWED", color: "green" as const }
       : record.action === "decline"
       ? { label: "DECLINED", color: "red" as const }
+      : record.action === "block"
+      ? { label: "BLOCKED", color: "yellow" as const }
       : { label: "DISCUSSED", color: "blue" as const };
 
   return (

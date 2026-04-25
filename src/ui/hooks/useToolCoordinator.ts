@@ -1,12 +1,12 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import type { ToolConfirmAction } from "../../providers/types.js";
-import type { AppEvent } from "../../types/events.js";
+import type { AppEvent, AppEventWithoutId } from "../../types/events.js";
 import type { AppMode } from "../types.js";
 
 export interface ToolCoordinator {
   pendingConfirm: { name: string; input: Record<string, unknown> } | null;
   onToolConfirm: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>;
-  handleConfirm: (result: ToolConfirmAction, pushEvent: (event: AppEvent) => void) => void;
+  handleConfirm: (result: ToolConfirmAction, pushEvent: (event: AppEventWithoutId) => void) => void;
   cancelPending: () => void;
 }
 
@@ -37,7 +37,7 @@ export function useToolCoordinator(mode: AppMode = "normal"): ToolCoordinator {
   );
 
   const handleConfirm = useCallback(
-    (result: ToolConfirmAction, pushEvent: (event: AppEvent) => void) => {
+    (result: ToolConfirmAction, pushEvent: (event: AppEventWithoutId) => void) => {
       const pending = pendingConfirmRef.current;
       setPendingConfirm(null);
       if (pending) {

@@ -10,7 +10,7 @@ import {
   type Persona 
 } from "../../core/persona.js";
 import { streamInterview } from "../../core/chat.js";
-import type { AppEvent } from "../../types/events.js";
+import type { AppEvent, AppEventWithoutId } from "../../types/events.js";
 import type { ContextManager } from "../../core/context.js";
 import type { ChatMessage } from "../components/Message.js";
 
@@ -31,7 +31,7 @@ export interface PersonaLifecycle {
     userInput: string, 
     model: string, 
     provider: string, 
-    pushEvent: (event: AppEvent) => void
+    pushEvent: (event: AppEventWithoutId) => void
   ) => Promise<void>;
   cancelInterview: () => void;
   removePersona: (name: string, contextManager: ContextManager) => string;
@@ -102,7 +102,7 @@ export function usePersonaLifecycle(initialPersona?: Persona): PersonaLifecycle 
       userInput: string,
       model: string,
       provider: string,
-      pushEvent: (event: AppEvent) => void
+      pushEvent: (event: AppEventWithoutId) => void
     ) => {
       if (!personaCreationRef.current) return;
       const { name: personaName, interviewMessages } = personaCreationRef.current;

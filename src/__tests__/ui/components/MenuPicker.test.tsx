@@ -21,12 +21,12 @@ describe("MenuPicker", () => {
 
   it("renders visible items", () => {
     const { lastFrame } = render(
-      React.createElement(MenuPicker, {
-        items: ITEMS,
-        selectedIndex: 0,
-        renderItem,
-        maxVisible: 3,
-      })
+      <MenuPicker
+        items={ITEMS}
+        selectedIndex={0}
+        renderItem={renderItem}
+        maxVisible={3}
+      />
     );
     const frame = lastFrame() ?? "";
     expect(frame).toContain("item1");
@@ -38,12 +38,12 @@ describe("MenuPicker", () => {
 
   it("scrolls window as selectedIndex moves", () => {
     const { lastFrame } = render(
-      React.createElement(MenuPicker, {
-        items: ITEMS,
-        selectedIndex: 3, // item4
-        renderItem,
-        maxVisible: 3,
-      })
+      <MenuPicker
+        items={ITEMS}
+        selectedIndex={3} // item4
+        renderItem={renderItem}
+        maxVisible={3}
+      />
     );
     const frame = lastFrame() ?? "";
     // Window should be item2, item3, item4 or item3, item4, item5?
@@ -59,11 +59,11 @@ describe("MenuPicker", () => {
 
   it("renders nothing if items list is empty", () => {
     const { lastFrame } = render(
-      React.createElement(MenuPicker, {
-        items: [],
-        selectedIndex: 0,
-        renderItem,
-      })
+      <MenuPicker
+        items={[]}
+        selectedIndex={0}
+        renderItem={renderItem}
+      />
     );
     expect(lastFrame()).toBe("");
   });

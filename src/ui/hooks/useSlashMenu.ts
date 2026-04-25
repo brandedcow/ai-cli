@@ -38,6 +38,7 @@ export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] =
       if (value.startsWith("/") && !value.includes(" ")) {
         setIsOpen(true);
         setSelectedIndex(0);
+        setDismissedAt(null);
       } else {
         setIsOpen(false);
       }
@@ -50,7 +51,7 @@ export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] =
   }, []);
 
   const moveDown = useCallback((count: number) => {
-    setSelectedIndex((i) => Math.min(count - 1, i + 1));
+    setSelectedIndex((i) => Math.min(Math.max(0, count - 1), i + 1));
   }, []);
 
   const close = useCallback((val?: string) => {
@@ -60,7 +61,9 @@ export function useSlashMenu(inputValue: string, extraCommands: SlashCommand[] =
   }, [inputValue]);
 
   const getSelectedCommand = useCallback((): SlashCommand | null => {
-    return filteredCommands[selectedIndex] ?? null;
+    if (filteredCommands.length === 0) return null;
+    const clampedIndex = Math.max(0, Math.min(selectedIndex, filteredCommands.length - 1));
+    return filteredCommands[clampedIndex] ?? null;
   }, [filteredCommands, selectedIndex]);
 
   return {

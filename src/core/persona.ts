@@ -118,11 +118,9 @@ export function updatePersona(name: string, newContent: string): void {
 
 /**
  * History removed. Returns empty array for compatibility.
- /**
-  * History removed. Returns empty array for compatibility.
-  * @deprecated Use file system metadata (mtime) for recency/versioning instead.
-  */
- export function listPersonaHistory(name: string): Array<{ version: number; path: string }> {
+ * @deprecated Use file system metadata (mtime) for recency/versioning instead.
+ */
+export function listPersonaHistory(name: string): Array<{ version: number; path: string }> {
    return [];
  }
 

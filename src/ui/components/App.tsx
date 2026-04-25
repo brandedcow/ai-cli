@@ -39,6 +39,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const skill = useSkillLifecycle();
 
   const [inputValue, setInputValue] = useState("");
+  const [tabResetKey, setTabResetKey] = useState(0);
   const contextManagerRef = useRef(contextManager);
 
   const [contextUsage, setContextUsage] = useState<ContextUsage>(() =>
@@ -353,6 +354,15 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       if (slashMenu.isOpen) {
         if (key.upArrow) { slashMenu.moveUp(); return; }
         if (key.downArrow) { slashMenu.moveDown(slashMenu.filteredCommands.length); return; }
+        if (key.tab) {
+          const cmd = slashMenu.getSelectedCommand();
+          if (cmd) {
+            setInputValue(`/${cmd.name}`);
+            slashMenu.close(`/${cmd.name}`);
+            setTabResetKey((k) => k + 1);
+          }
+          return;
+        }
         if (key.return) {
           const cmd = slashMenu.getSelectedCommand();
           if (cmd && `/${cmd.name}` !== inputValue.trim()) {
@@ -533,6 +543,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         onChange={handleChange}
         onSubmit={handleSubmit}
         isLoading={chat.isLoading || persona.isLoading || skill.isLoading}
+        inputResetKey={tabResetKey}
       />
 
       {persona.personaCreation ? (

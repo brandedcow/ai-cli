@@ -11,6 +11,7 @@ interface ActiveToolOverlayProps {
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
   isLoading: boolean;
+  inputResetKey?: number;
 }
 
 export function ActiveToolOverlay({
@@ -20,6 +21,7 @@ export function ActiveToolOverlay({
   onChange,
   onSubmit,
   isLoading,
+  inputResetKey,
 }: ActiveToolOverlayProps) {
   if (
     pendingConfirm &&
@@ -51,6 +53,7 @@ export function ActiveToolOverlay({
       onChange={onChange}
       onSubmit={onSubmit}
       isLoading={isLoading}
+      resetKey={inputResetKey}
     />
   );
 }
