@@ -4,6 +4,7 @@ import { resolve } from "path";
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import { InfoBar, InterviewModeBar } from "./InfoBar.js";
 import { ContextMenu } from "./ContextMenu.js";
+import { SkillsPanel } from "./SkillsPanel.js";
 import { MenuPicker } from "./MenuPicker.js";
 import { ChatScrollRegion } from "./ChatScrollRegion.js";
 import { ActiveToolOverlay } from "./ActiveToolOverlay.js";
@@ -12,6 +13,7 @@ import { usePersonaMenu } from "../hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "../hooks/usePersonaSubcommandMenu.js";
 import { useContextMenu } from "../hooks/useContextMenu.js";
 import { useFileMenu } from "../hooks/useFileMenu.js";
+import { useSkillsPanel } from "../hooks/useSkillsPanel.js";
 import { useChatManager } from "../hooks/useChatManager.js";
 import { useToolCoordinator } from "../hooks/useToolCoordinator.js";
 import { usePersonaLifecycle } from "../hooks/usePersonaLifecycle.js";
@@ -20,7 +22,7 @@ import { ALL_COMMANDS } from "../../core/commands.js";
 import { listPersonas, loadPersona } from "../../core/chat.js";
 import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { getPersonaFilePath } from "../../core/persona.js";
-import { loadSkill } from "../../core/skills.js";
+import { loadSkill, listSkillsWithSource } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
 import { inferLanguage } from "../../utils/files.js";
 import type { AppProps, AppMode } from "../types.js";
@@ -46,6 +48,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   );
   const [clearCount, setClearCount] = useState(0);
   const contextMenu = useContextMenu();
+  const skillsPanel = useSkillsPanel();
 
   // Refresh context usage at turn boundaries
   useEffect(() => {
@@ -124,6 +127,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         case "context":
           if (!chat.isLoading) contextMenu.open();
           break;
+        case "skills": {
+          const fresh = listSkillsWithSource();
+          skill.refreshSkills();
+          skillsPanel.open(fresh);
+          break;
+        }
         case "help":
           pushMsg(ALL_COMMANDS.map((c) => `/${c.name} — ${c.description}`).join("\n"));
           break;
@@ -191,22 +200,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           }
           break;
         }
-        case "skills": {
-          skill.refreshSkills();
-          const loaded = skill.availableSkills;
-          if (loaded.length === 0) {
-            pushMsg(
-              `No skills found.\n\nAdd a skill by placing a SKILL.md in:\n  ~/.ai-cli/skills/<name>/SKILL.md  (global)\n  .ai-cli/skills/<name>/SKILL.md    (local)`
-            );
-          } else {
-            const lines = loaded.map((s) => {
-              const desc = s.description ? ` — ${s.description}` : "";
-              return `  ${s.name}${desc}  [${s.source}]`;
-            });
-            pushMsg(`Available skills:\n${lines.join("\n")}\n\nInvoke with /<name> [args]`);
-          }
-          break;
-        }
         default: {
           const found = skill.availableSkills.find((s) => s.name === commandName);
           if (found) {
@@ -231,7 +224,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         }
       }
     },
-    [exit, chat, persona, skill, tools, model, provider, contextMenu], // eslint-disable-line react-hooks/exhaustive-deps
+    [exit, chat, persona, skill, tools, model, provider, contextMenu, skillsPanel], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSubmit = useCallback(
@@ -289,7 +282,23 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         if (fileMenu.isOpen) fileMenu.close();
         if (personaSubMenu.isOpen) personaSubMenu.close();
         if (personaMenu.isOpen) personaMenu.close();
+        if (skillsPanel.isOpen) skillsPanel.close();
         if (contextMenu.isOpen) contextMenu.close();
+        return;
+      }
+
+      if (skillsPanel.isOpen) {
+        if (key.upArrow) { skillsPanel.moveUp(); return; }
+        if (key.downArrow) { skillsPanel.moveDown(skillsPanel.skills.length); return; }
+        if (key.return) {
+          const s = skillsPanel.getSelectedSkill();
+          if (s) {
+            skillsPanel.close();
+            setInputValue(`/${s.name} `);
+            setTabResetKey((k) => k + 1);
+          }
+          return;
+        }
         return;
       }
 
@@ -454,6 +463,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         />
       );
     }
+    if (skillsPanel.isOpen) {
+      return (
+        <SkillsPanel
+          skills={skillsPanel.skills}
+          selectedIndex={skillsPanel.selectedIndex}
+        />
+      );
+    }
     if (contextMenu.isOpen) {
       return (
         <ContextMenu
@@ -465,7 +482,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       );
     }
     return null;
-  }, [slashMenu, fileMenu, personaSubMenu, personaMenu, contextMenu, contextUsage]);
+  }, [slashMenu, fileMenu, personaSubMenu, personaMenu, skillsPanel, contextMenu, contextUsage]);
 
   return (
     <Box flexDirection="column" width={columns}>
@@ -477,7 +494,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         streamingThought={chat.streamingThought}
         isLoading={chat.isLoading || persona.isLoading}
       />
-      
+
       {activeMenu}
 
       <ActiveToolOverlay

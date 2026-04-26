@@ -39,6 +39,7 @@ vi.mock("../../../core/persona.js", () => ({
 vi.mock("../../../core/skills.js", () => ({
   loadSkill: vi.fn(),
   listSkillsWithSource: vi.fn().mockReturnValue([]),
+  GLOBAL_SKILLS_DIR: "/mock/skills",
 }));
 
 // Mock process.stdout.write and console.clear
