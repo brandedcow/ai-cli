@@ -358,7 +358,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       if (fileMenu.isOpen) {
         if (key.upArrow) { fileMenu.moveUp(); return; }
         if (key.downArrow) { fileMenu.moveDown(fileMenu.filteredFiles.length); return; }
-        if (key.return) {
+        if (key.tab || key.return) {
           const file = fileMenu.getSelectedFile();
           if (file) {
             setInputValue((prev) => {
@@ -366,6 +366,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
               fileMenu.close(newVal);
               return newVal;
             });
+            setTabResetKey((k) => k + 1);
             return;
           }
         }
