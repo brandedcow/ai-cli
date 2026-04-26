@@ -38,12 +38,7 @@ vi.mock("../../../core/persona.js", () => ({
 // Mock skills helpers
 vi.mock("../../../core/skills.js", () => ({
   loadSkill: vi.fn(),
-  listSkills: vi.fn().mockReturnValue([]),
-  removeSkill: vi.fn(),
-  getSkillFilePath: vi.fn(),
-  saveSkill: vi.fn(),
-  generateSkillStarter: vi.fn(),
-  readSkillRaw: vi.fn(),
+  listSkillsWithSource: vi.fn().mockReturnValue([]),
 }));
 
 // Mock process.stdout.write and console.clear

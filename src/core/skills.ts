@@ -1,101 +1,85 @@
+import { readFileSync, existsSync, readdirSync, mkdirSync } from "fs";
 import { join } from "path";
-import { AI_CLI_DIR } from "./persona.js";
-import { 
-  ResourceManager, 
-  Resource, 
-  parseMarkdownWithFrontmatter, 
-  serializeMarkdownWithFrontmatter 
-} from "./resource_manager.js";
+import { homedir } from "os";
+import { parseMarkdownWithFrontmatter, type Resource } from "./resource_manager.js";
 
-export const SKILLS_DIR = join(AI_CLI_DIR, "skills");
+export const GLOBAL_SKILLS_DIR = join(homedir(), ".ai-cli", "skills");
 
-export interface Skill extends Resource {}
+export interface Skill extends Resource {
+  source: "global" | "local";
+}
 
-const skillManager = new ResourceManager<Skill>(
-  SKILLS_DIR,
-  ".md",
-  parseMarkdownWithFrontmatter,
-  serializeMarkdownWithFrontmatter
-);
+function getLocalSkillsDir(): string {
+  return join(process.cwd(), ".ai-cli", "skills");
+}
 
 /** Ensure ~/.ai-cli/skills exists. Call once at startup. */
 export function initSkillsDir(): void {
-  skillManager.init();
+  try {
+    mkdirSync(GLOBAL_SKILLS_DIR, { recursive: true });
+  } catch {
+    throw new Error(`Cannot create directory at ${GLOBAL_SKILLS_DIR}. Please check permissions.`);
+  }
 }
 
-/**
- * Parse a skill markdown file with optional YAML frontmatter.
- * (Kept for export compatibility, though mostly handled by ResourceManager)
- */
-export function parseSkillFile(raw: string, filepath: string): Skill {
-  return parseMarkdownWithFrontmatter<Skill>(raw, filepath);
+function loadSkillFromDir(name: string, dir: string, source: "global" | "local"): Skill | null {
+  const skillFile = join(dir, name, "SKILL.md");
+  if (!existsSync(skillFile)) return null;
+  try {
+    const raw = readFileSync(skillFile, "utf-8");
+    const base = parseMarkdownWithFrontmatter<Resource>(raw, skillFile);
+    return { ...base, name, source };
+  } catch {
+    return null;
+  }
 }
 
-/** Return the canonical file path for a skill name. */
-export function getSkillFilePath(name: string): string {
-  return skillManager.getFilePath(name);
+function listSkillNamesFromDir(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .filter((entry) => existsSync(join(dir, entry.name, "SKILL.md")))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
 }
 
-/** Load a skill by name from ~/.ai-cli/skills/<name>.md */
+/** Load all skills from both global and local dirs. Local wins on conflict. */
+export function listSkillsWithSource(): Skill[] {
+  const localDir = getLocalSkillsDir();
+  const globalNames = listSkillNamesFromDir(GLOBAL_SKILLS_DIR);
+  const localNames = listSkillNamesFromDir(localDir);
+
+  const skills = new Map<string, Skill>();
+
+  for (const name of globalNames) {
+    const skill = loadSkillFromDir(name, GLOBAL_SKILLS_DIR, "global");
+    if (skill) skills.set(name, skill);
+  }
+
+  // Local wins — overrides global on conflict
+  for (const name of localNames) {
+    const skill = loadSkillFromDir(name, localDir, "local");
+    if (skill) skills.set(name, skill);
+  }
+
+  return Array.from(skills.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Load a single skill by name. Local source wins over global. */
 export function loadSkill(name: string): Skill {
-  try {
-    return skillManager.load(name);
-  } catch (err) {
-    throw new Error(
-      `Skill not found: "${name}". Place a .md file in ${SKILLS_DIR} or create one with /skill add <name>.`
-    );
-  }
-}
+  const localDir = getLocalSkillsDir();
 
-/** List all skill names from ~/.ai-cli/skills/ */
-export function listSkills(): string[] {
-  return skillManager.list();
-}
+  const local = loadSkillFromDir(name, localDir, "local");
+  if (local) return local;
 
-/**
- * Write a skill markdown file atomically.
- * Overwrites if it already exists.
- */
-export function saveSkill(name: string, content: string): void {
-  let skill: Skill;
-  try {
-    skill = parseMarkdownWithFrontmatter<Skill>(content, join(SKILLS_DIR, `${name}.md`));
-  } catch (err) {
-    // If parsing fails, treat content as raw prompt and wrap it
-    skill = {
-      name,
-      description: `${name} skill.`,
-      prompt: content.trim()
-    };
-  }
-  skill.name = name; // Enforce consistency
-  skillManager.save(skill);
-}
+  const global = loadSkillFromDir(name, GLOBAL_SKILLS_DIR, "global");
+  if (global) return global;
 
-/** Read the raw markdown content of a skill file. */
-export function readSkillRaw(name: string): string {
-  return skillManager.readRaw(name);
-}
-
-/**
- * Delete a skill from ~/.ai-cli/skills/<name>.md.
- * Throws if the skill does not exist.
- */
-export function removeSkill(name: string): void {
-  skillManager.remove(name);
-}
-
-/**
- * Return a starter skill markdown template for the given name.
- * Used as fallback when LLM generation is unavailable.
- */
-export function generateSkillStarter(name: string): string {
-  return `---
-name: ${name}
-description: >
-  ${name} skill.
----
-
-You are an expert assistant. When the user provides content, apply your ${name} expertise to give specific, actionable feedback.
-`;
+  throw new Error(
+    `Skill not found: "${name}". Place a SKILL.md in ~/.ai-cli/skills/${name}/ or .ai-cli/skills/${name}/.`
+  );
 }

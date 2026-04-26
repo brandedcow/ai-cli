@@ -10,7 +10,6 @@ import { ActiveToolOverlay } from "./ActiveToolOverlay.js";
 import { useSlashMenu } from "../hooks/useSlashMenu.js";
 import { usePersonaMenu } from "../hooks/usePersonaMenu.js";
 import { usePersonaSubcommandMenu } from "../hooks/usePersonaSubcommandMenu.js";
-import { useSkillMenu } from "../hooks/useSkillMenu.js";
 import { useContextMenu } from "../hooks/useContextMenu.js";
 import { useFileMenu } from "../hooks/useFileMenu.js";
 import { useChatManager } from "../hooks/useChatManager.js";
@@ -21,7 +20,7 @@ import { ALL_COMMANDS } from "../../core/commands.js";
 import { listPersonas, loadPersona } from "../../core/chat.js";
 import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { getPersonaFilePath } from "../../core/persona.js";
-import { loadSkill, listSkills, removeSkill } from "../../core/skills.js";
+import { loadSkill } from "../../core/skills.js";
 import { getToolsDisplay } from "../../tools/index.js";
 import { inferLanguage } from "../../utils/files.js";
 import type { AppProps, AppMode } from "../types.js";
@@ -50,10 +49,10 @@ export function App({ model, provider, persona: initialPersona, contextManager }
 
   // Refresh context usage at turn boundaries
   useEffect(() => {
-    if (!chat.isLoading && !persona.isLoading && !skill.isLoading) {
+    if (!chat.isLoading && !persona.isLoading) {
       setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
     }
-  }, [chat.isLoading, persona.isLoading, skill.isLoading, chat.llmMessages]);
+  }, [chat.isLoading, persona.isLoading, chat.llmMessages]);
 
   // Sync plan mode segment with context manager
   useEffect(() => {
@@ -66,7 +65,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const fileMenu = useFileMenu(inputValue);
   const personaSubMenu = usePersonaSubcommandMenu(inputValue);
   const personaMenu = usePersonaMenu(inputValue, persona.availablePersonas);
-  const skillMenu = useSkillMenu(inputValue, skill.availableSkills);
 
   const handleConfirm = useCallback((result: import("../../providers/types.js").ToolConfirmAction) => {
     tools.handleConfirm(result, chat.pushEvent);
@@ -80,11 +78,8 @@ export function App({ model, provider, persona: initialPersona, contextManager }
     if (persona.isLoading) {
       persona.cancelInterview();
     }
-    if (skill.isLoading) {
-      skill.cancelGeneration();
-    }
     tools.cancelPending();
-  }, [chat, persona, skill, tools]);
+  }, [chat, persona, tools]);
 
   const handleChange = useCallback(
     (value: string) => {
@@ -196,41 +191,19 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           }
           break;
         }
-        case "skill": {
-          const parts = args.trim().split(/\s+/);
-          const sub = parts[0]?.toLowerCase();
-          const name = parts.slice(1).join(" ").trim();
-
-          if (sub === "add") {
-            if (!name) { pushMsg("Usage: /skill add <name>"); break; }
-            pushMsg(`Generating skill "${name}"...`);
-            void skill.runSkillGeneration(name, model, provider, chat.pushEvent);
-          } else if (sub === "list" || !sub) {
-            const names = listSkills();
-            if (names.length === 0) {
-              pushMsg(`No skills found in ~/.ai-cli/skills/\n\nCreate one with: /skill add <name>`);
-            } else {
-              const lines = names.map((n) => {
-                try {
-                  const s = loadSkill(n);
-                  return `  ${n}${s.description ? ` — ${s.description}` : ""}`;
-                } catch {
-                  return `  ${n}`;
-                }
-              });
-              pushMsg(`Available skills:\n${lines.join("\n")}\n\nInvoke any skill with /<name> [args] or add one with /skill add <name>.`);
-            }
-          } else if (sub === "remove") {
-            if (!name) { pushMsg("Usage: /skill remove <name>"); break; }
-            try {
-              removeSkill(name);
-              skill.refreshSkills();
-              pushMsg(`Skill "${name}" removed.`);
-            } catch (err) {
-              pushMsg(String(err instanceof Error ? err.message : err));
-            }
+        case "skills": {
+          skill.refreshSkills();
+          const loaded = skill.availableSkills;
+          if (loaded.length === 0) {
+            pushMsg(
+              `No skills found.\n\nAdd a skill by placing a SKILL.md in:\n  ~/.ai-cli/skills/<name>/SKILL.md  (global)\n  .ai-cli/skills/<name>/SKILL.md    (local)`
+            );
           } else {
-            pushMsg("Usage: /skill [list|add|remove]");
+            const lines = loaded.map((s) => {
+              const desc = s.description ? ` — ${s.description}` : "";
+              return `  ${s.name}${desc}  [${s.source}]`;
+            });
+            pushMsg(`Available skills:\n${lines.join("\n")}\n\nInvoke with /<name> [args]`);
           }
           break;
         }
@@ -258,7 +231,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         }
       }
     },
-    [exit, chat, persona, skill, tools, model, provider, contextMenu],
+    [exit, chat, persona, skill, tools, model, provider, contextMenu], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSubmit = useCallback(
@@ -309,14 +282,13 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (key.escape) {
-        if (chat.isLoading || persona.isLoading || skill.isLoading) {
+        if (chat.isLoading || persona.isLoading) {
           handleCancel();
         }
         if (slashMenu.isOpen) slashMenu.close();
         if (fileMenu.isOpen) fileMenu.close();
         if (personaSubMenu.isOpen) personaSubMenu.close();
         if (personaMenu.isOpen) personaMenu.close();
-        if (skillMenu.isOpen) skillMenu.close();
         if (contextMenu.isOpen) contextMenu.close();
         return;
       }
@@ -418,19 +390,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         }
       }
 
-      if (skillMenu.isOpen) {
-        if (key.upArrow) { skillMenu.moveUp(); return; }
-        if (key.downArrow) { skillMenu.moveDown(skillMenu.filteredItems.length); return; }
-        if (key.return) {
-          const name = skillMenu.getSelectedName();
-          if (name && !inputValue.endsWith(name)) {
-            setInputValue("");
-            skillMenu.close("");
-            handleSlashCommand(name, "");
-            return;
-          }
-        }
-      }
     },
     { isActive: true },
   );
@@ -495,21 +454,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         />
       );
     }
-    if (skillMenu.isOpen) {
-      return (
-        <MenuPicker
-          items={skillMenu.filteredItems}
-          selectedIndex={skillMenu.selectedIndex}
-          renderItem={(item, isSelected) => (
-            <Box>
-              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
-              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{item.name}</Text>
-              {item.description && <Text color="gray">{" — " + item.description}</Text>}
-            </Box>
-          )}
-        />
-      );
-    }
     if (contextMenu.isOpen) {
       return (
         <ContextMenu
@@ -521,7 +465,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       );
     }
     return null;
-  }, [slashMenu, fileMenu, personaSubMenu, personaMenu, skillMenu, contextMenu, contextUsage]);
+  }, [slashMenu, fileMenu, personaSubMenu, personaMenu, contextMenu, contextUsage]);
 
   return (
     <Box flexDirection="column" width={columns}>
@@ -529,9 +473,9 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         key={clearCount}
         events={chat.events}
         committedCount={chat.committedCount}
-        streamingContent={chat.streamingContent || persona.streamingContent || skill.streamingContent}
+        streamingContent={chat.streamingContent || persona.streamingContent}
         streamingThought={chat.streamingThought}
-        isLoading={chat.isLoading || persona.isLoading || skill.isLoading}
+        isLoading={chat.isLoading || persona.isLoading}
       />
       
       {activeMenu}
@@ -542,7 +486,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         inputValue={inputValue}
         onChange={handleChange}
         onSubmit={handleSubmit}
-        isLoading={chat.isLoading || persona.isLoading || skill.isLoading}
+        isLoading={chat.isLoading || persona.isLoading}
         inputResetKey={tabResetKey}
       />
 
