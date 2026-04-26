@@ -133,7 +133,7 @@ export async function runChat(opts: {
     opts.model ?? (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : DEFAULT_MODEL);
   const persona = opts.persona ? loadPersona(opts.persona) : undefined;
 
-  const contextManager = new ContextManager({ model, persona, customPrompt: opts.system });
+  const contextManager = new ContextManager({ model, persona, customPrompt: opts.system, cwd: process.cwd() });
 
   printStartupSummary(contextManager, process.stdout.columns ?? 80);
 
@@ -152,7 +152,7 @@ export async function runAsk(
     opts.model ?? (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : DEFAULT_MODEL);
   const persona = opts.persona ? loadPersona(opts.persona) : undefined;
 
-  const contextManager = new ContextManager({ model, persona, customPrompt: opts.system });
+  const contextManager = new ContextManager({ model, persona, customPrompt: opts.system, cwd: process.cwd() });
   const system = contextManager.buildSystemPrompt();
 
   process.stdout.write("AI: ");

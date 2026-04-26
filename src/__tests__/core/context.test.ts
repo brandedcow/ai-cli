@@ -144,9 +144,9 @@ describe("ContextManager", () => {
       expect(usage.totalPct).toBeLessThan(1);
     });
 
-    it("segments array has exactly 3 entries (claudeMd, persona, tools)", () => {
+    it("segments array has exactly 4 entries (claudeMd, persona, tools, repoMap)", () => {
       const mgr = new ContextManager({ model: "claude-opus-4-6" });
-      expect(mgr.getUsage([]).segments).toHaveLength(3);
+      expect(mgr.getUsage([]).segments).toHaveLength(4);
     });
 
     it("handles array-content messages without throwing", () => {

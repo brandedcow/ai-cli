@@ -1,9 +1,10 @@
 import { BASE_SYSTEM_PROMPT, MODEL_CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW, PLAN_MODE_PROMPT, loadClaudeMdWithPath } from "./config.js";
 import { getToolsSummary } from "../tools/index.js";
+import { buildRepoMap } from "./repo_map.js";
 import type { Persona } from "./persona.js";
 import type { ProviderMessage } from "../providers/types.js";
 
-export type SegmentKey = "claudeMd" | "persona" | "tools";
+export type SegmentKey = "claudeMd" | "persona" | "tools" | "repoMap";
 
 export interface SegmentUsage {
   name: string;
@@ -27,6 +28,7 @@ export class ContextManager {
     claudeMd: true,
     persona: true,
     tools: true,
+    repoMap: true,
   };
   private claudeMdContent: string | null;
   private claudeMdPath: string | null;
@@ -34,11 +36,13 @@ export class ContextManager {
   private customPrompt: string | undefined;
   private contextWindow: number;
   private planModeEnabled = false;
+  private repoMapContent: string;
 
   constructor(opts: {
     model: string;
     persona?: Persona;
     customPrompt?: string;
+    cwd?: string;
   }) {
     const loaded = loadClaudeMdWithPath();
     this.claudeMdContent = loaded?.content ?? null;
@@ -46,6 +50,7 @@ export class ContextManager {
     this.personaPrompt = opts.persona?.prompt;
     this.customPrompt = opts.customPrompt;
     this.contextWindow = MODEL_CONTEXT_WINDOWS[opts.model] ?? DEFAULT_CONTEXT_WINDOW;
+    this.repoMapContent = buildRepoMap(opts.cwd ?? process.cwd());
   }
 
   getClaudeMdPath(): string | null {
@@ -84,8 +89,12 @@ export class ContextManager {
       (this.toggles.claudeMd && this.claudeMdContent) ||
       BASE_SYSTEM_PROMPT;
     const toolsSuffix = this.toggles.tools ? getToolsSummary() : "";
+    const repoMapSuffix =
+      this.toggles.repoMap && this.repoMapContent
+        ? `\n\n${this.repoMapContent}`
+        : "";
     const planModeSuffix = this.planModeEnabled ? PLAN_MODE_PROMPT : "";
-    return `${personaPrefix}${base}${toolsSuffix}${planModeSuffix}`;
+    return `${personaPrefix}${base}${toolsSuffix}${repoMapSuffix}${planModeSuffix}`;
   }
 
   /** Estimate context usage. Messages are passed in (not stored internally). */
@@ -103,6 +112,8 @@ export class ContextManager {
 
     const toTokens = (chars: number) => Math.ceil(chars / 4);
     const toPct = (tokens: number) => Math.min(100, (tokens / cw) * 100);
+
+    const repoMapChars = this.repoMapContent?.length ?? 0;
 
     const segments: SegmentUsage[] = [
       {
@@ -128,6 +139,14 @@ export class ContextManager {
         chars: toolsChars,
         tokens: toTokens(toolsChars),
         pct: toPct(toTokens(toolsChars)),
+      },
+      {
+        name: "repo map",
+        key: "repoMap",
+        enabled: this.toggles.repoMap,
+        chars: repoMapChars,
+        tokens: toTokens(repoMapChars),
+        pct: toPct(toTokens(repoMapChars)),
       },
     ];
 

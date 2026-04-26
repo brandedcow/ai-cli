@@ -93,8 +93,9 @@ describe("ContextManager Exhaustive", () => {
       mgr.toggleSegment("persona");
       mgr.toggleSegment("tools");
       mgr.toggleSegment("claudeMd");
+      mgr.toggleSegment("repoMap");
       const usageNone = mgr.getUsage([]);
-      
+
       expect(usageNone.totalTokens).toBe(0);
       expect(usageAll.totalTokens).toBeGreaterThan(0);
     });
@@ -111,6 +112,7 @@ describe("ContextManager Exhaustive", () => {
       mgr.toggleSegment("claudeMd");
       mgr.toggleSegment("persona");
       mgr.toggleSegment("tools");
+      mgr.toggleSegment("repoMap");
       const prompt = mgr.buildSystemPrompt();
       expect(prompt).toBe("STRICT"); // Only customPrompt and nothing else (no tools because toggle is off)
     });

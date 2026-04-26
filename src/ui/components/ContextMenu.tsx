@@ -26,8 +26,8 @@ interface ContextMenuProps {
   trimInputValue: string;
 }
 
-const SEGMENT_KEYS: SegmentKey[] = ["claudeMd", "persona", "tools"];
-const ROW_COUNT = 4; // 3 toggles + 1 trim action
+const SEGMENT_KEYS: SegmentKey[] = ["claudeMd", "persona", "tools", "repoMap"];
+const ROW_COUNT = 5; // 4 toggles + 1 trim action
 export { ROW_COUNT as CONTEXT_MENU_ROW_COUNT };
 
 export function ContextMenu({
@@ -91,7 +91,7 @@ export function ContextMenu({
       </Box>
 
       <Box marginTop={1}>
-        {selectedIndex === 3 && trimInputActive ? (
+        {selectedIndex === 4 && trimInputActive ? (
           <Box>
             <Text color="cyan">{"> "}</Text>
             <Text color="white">trim history to last </Text>
@@ -101,13 +101,13 @@ export function ContextMenu({
           </Box>
         ) : (
           <Box>
-            <Text color={selectedIndex === 3 ? "cyan" : "gray"}>
-              {selectedIndex === 3 ? "> " : "  "}
+            <Text color={selectedIndex === 4 ? "cyan" : "gray"}>
+              {selectedIndex === 4 ? "> " : "  "}
             </Text>
-            <Text color={selectedIndex === 3 ? "white" : "gray"}>
+            <Text color={selectedIndex === 4 ? "white" : "gray"}>
               trim history to last N messages
             </Text>
-            {selectedIndex === 3 && (
+            {selectedIndex === 4 && (
               <Text dimColor>  (enter to activate)</Text>
             )}
           </Box>
