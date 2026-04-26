@@ -497,15 +497,17 @@ export function App({ model, provider, persona: initialPersona, contextManager }
 
       {activeMenu}
 
-      <ActiveToolOverlay
-        pendingConfirm={tools.pendingConfirm}
-        onConfirm={handleConfirm}
-        inputValue={inputValue}
-        onChange={handleChange}
-        onSubmit={handleSubmit}
-        isLoading={chat.isLoading || persona.isLoading}
-        inputResetKey={tabResetKey}
-      />
+      {!skillsPanel.isOpen && !contextMenu.isOpen && (
+        <ActiveToolOverlay
+          pendingConfirm={tools.pendingConfirm}
+          onConfirm={handleConfirm}
+          inputValue={inputValue}
+          onChange={handleChange}
+          onSubmit={handleSubmit}
+          isLoading={chat.isLoading || persona.isLoading}
+          inputResetKey={tabResetKey}
+        />
+      )}
 
       {persona.personaCreation ? (
         <InterviewModeBar name={persona.personaCreation.name} />

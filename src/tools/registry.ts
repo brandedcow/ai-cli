@@ -52,12 +52,13 @@ export class ToolRegistry {
 /**
  * Creates a standard execution context for tools.
  */
-export function createToolContext(): ToolContext {
+export function createToolContext(signal?: AbortSignal): ToolContext {
   return {
     cwd: process.cwd(),
     configDir: resolve(homedir(), ".ai-cli"),
     tempDir: tmpdir(),
     isSafePath: (path: string) => isSafePath(path),
+    signal,
   };
 }
 

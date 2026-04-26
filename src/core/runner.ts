@@ -68,7 +68,8 @@ export async function runAgentLoop<TMsg, TState = any>(
     const { results, userTexts, discussMsg, cancelRequested } = await runToolCalls(
       toolCalls,
       callbacks.onToolCall,
-      callbacks.onToolConfirm
+      callbacks.onToolConfirm,
+      callbacks.signal
     );
 
     if (callbacks.signal?.aborted || cancelRequested || discussMsg) {

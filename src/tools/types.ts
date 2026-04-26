@@ -24,6 +24,7 @@ export interface ToolContext {
   configDir: string;
   tempDir: string;
   isSafePath: (path: string) => boolean;
+  signal?: AbortSignal;
 }
 
 /**

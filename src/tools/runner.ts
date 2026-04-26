@@ -30,7 +30,8 @@ export async function runToolCalls(
   onToolConfirm?: (
     name: string,
     input: Record<string, unknown>
-  ) => Promise<ToolConfirmAction>
+  ) => Promise<ToolConfirmAction>,
+  signal?: AbortSignal
 ): Promise<{
   results: Array<{ id: string; content: string; isError: boolean }>;
   userTexts: string[];
@@ -53,10 +54,15 @@ export async function runToolCalls(
     let content: string;
 
     if (confirmed.action === "allow") {
-      const context = createToolContext();
-      const result = await registry.executeTool(name, context, input);
-      ok = !result.isError;
-      content = result.content;
+      const context = createToolContext(signal);
+      try {
+        const result = await registry.executeTool(name, context, input);
+        ok = !result.isError;
+        content = result.content;
+      } catch (err) {
+        ok = false;
+        content = `Unexpected error executing tool "${name}": ${err instanceof Error ? err.message : String(err)}`;
+      }
     } else if (confirmed.action === "block") {
       ok = false;
       content = confirmed.message;
