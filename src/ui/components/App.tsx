@@ -21,10 +21,8 @@ import { useSkillLifecycle } from "../hooks/useSkillLifecycle.js";
 import { ALL_COMMANDS } from "../../core/commands.js";
 import { listPersonas, loadPersona } from "../../core/chat.js";
 import { type ContextUsage, type SegmentKey } from "../../core/context.js";
-import { getPersonaFilePath } from "../../core/persona.js";
-import { loadSkill, listSkillsWithSource } from "../../core/skills.js";
-import { getToolsDisplay } from "../../tools/index.js";
 import { inferLanguage } from "../../utils/files.js";
+import { execute as executeCommand } from "../commands/registry.js";
 import type { AppProps, AppMode } from "../types.js";
 
 export function App({ model, provider, persona: initialPersona, contextManager }: AppProps) {
@@ -110,121 +108,23 @@ export function App({ model, provider, persona: initialPersona, contextManager }
 
   const handleSlashCommand = useCallback(
     (commandName: string, args: string = "") => {
-      const pushMsg = (text: string) =>
-        chat.pushEvent({ type: "assistant", text });
-
-      switch (commandName) {
-        case "exit":
-          exit();
-          break;
-        case "clear":
-          console.clear();
-          process.stdout.write("\x1B[3J\x1B[H");
-          chat.clearHistory(contextManagerRef.current);
-          setContextUsage(contextManagerRef.current.getUsage([]));
-          setClearCount((c) => c + 1);
-          break;
-        case "context":
-          if (!chat.isLoading) contextMenu.open();
-          break;
-        case "skills": {
-          const fresh = listSkillsWithSource();
-          skill.refreshSkills();
-          skillsPanel.open(fresh);
-          break;
-        }
-        case "help":
-          pushMsg(ALL_COMMANDS.map((c) => `/${c.name} — ${c.description}`).join("\n"));
-          break;
-        case "model":
-          pushMsg(`Model: ${model}\nProvider: ${provider}`);
-          break;
-        case "tools":
-          pushMsg(getToolsDisplay());
-          break;
-        case "persona": {
-          const parts = args.trim().split(/\s+/);
-          const sub = parts[0]?.toLowerCase();
-          const name = parts.slice(1).join(" ").trim();
-
-          if (sub === "use") {
-            if (!name) { pushMsg("Usage: /persona use <name>"); break; }
-            try {
-              const msg = persona.switchPersona(name, contextManagerRef.current);
-              setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
-              pushMsg(msg);
-            } catch (err) {
-              pushMsg(String(err instanceof Error ? err.message : err));
-            }
-          } else if (sub === "add") {
-            if (!name) { pushMsg("Usage: /persona add <name>"); break; }
-            pushMsg(`Starting persona interview for "${name}". Type /cancel to abort.`);
-            persona.startInterview(name);
-            void persona.runInterviewTurn("", model, provider, chat.pushEvent);
-          } else if (sub === "edit") {
-            if (!name) { pushMsg("Usage: /persona edit <name>"); break; }
-            try {
-              const p = loadPersona(name);
-              const filepath = getPersonaFilePath(name);
-              const content = `# Persona: ${p.name}\n# File: ${filepath}\n\nname: ${p.name}\n${p.description !== undefined ? `description: "${p.description}"\n` : ""}prompt: |\n  ${p.prompt.replace(/\n/g, "\n  ")}`;
-              pushMsg(`Persona file for "${name}":\n\n${content}\n\nAsk me to make changes and I'll show you the updated YAML to save.`);
-            } catch (err) {
-              pushMsg(String(err instanceof Error ? err.message : err));
-            }
-          } else if (sub === "remove") {
-            if (!name) { pushMsg("Usage: /persona remove <name>"); break; }
-            try {
-              const msg = persona.removePersona(name, contextManagerRef.current);
-              setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
-              pushMsg(msg);
-            } catch (err) {
-              pushMsg(String(err instanceof Error ? err.message : err));
-            }
-          } else {
-            const names = listPersonas();
-            if (names.length === 0) {
-              pushMsg(`No personas found in ~/.ai-cli/personas/\n\nCreate one with: /persona add <name>`);
-            } else {
-              const lines = names.map((n) => {
-                const star = persona.persona?.name === n ? "* " : "  ";
-                try {
-                  const p = loadPersona(n);
-                  const desc = p.description ?? (p.prompt ? p.prompt.split(".")[0] : "");
-                  return `${star}${n}${desc ? ` — ${desc}` : ""}`;
-                } catch {
-                  return `${star}${n}`;
-                }
-              });
-              pushMsg(`Available personas:\n${lines.join("\n")}\n\nCommands: /persona use <name> | /persona add <name> | /persona edit <name> | /persona remove <name>`);
-            }
-          }
-          break;
-        }
-        default: {
-          const found = skill.availableSkills.find((s) => s.name === commandName);
-          if (found) {
-            try {
-              const s = loadSkill(commandName);
-              const effectiveContent = args ? `${s.prompt}\n\n${args}` : s.prompt;
-              chat.pushEvent({ type: "user", text: `/${commandName}${args ? ` ${args}` : ""}` });
-              void chat.startTurn(
-                `/${commandName}${args ? ` ${args}` : ""}`,
-                effectiveContent,
-                model,
-                provider,
-                contextManagerRef.current,
-                tools.onToolConfirm
-              );
-            } catch (err) {
-              pushMsg(String(err instanceof Error ? err.message : err));
-            }
-          } else {
-            pushMsg(`Unknown command: /${commandName}`);
-          }
-        }
-      }
+      const ctx = {
+        exit,
+        model,
+        provider,
+        contextManager: contextManagerRef.current,
+        setContextUsage,
+        setClearCount,
+        chat,
+        persona,
+        skill,
+        tools,
+        contextMenu,
+        skillsPanel,
+      };
+      executeCommand(commandName, ctx, args);
     },
-    [exit, chat, persona, skill, tools, model, provider, contextMenu, skillsPanel], // eslint-disable-line react-hooks/exhaustive-deps
+    [exit, model, provider, chat, persona, skill, tools, contextMenu, skillsPanel, setContextUsage], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSubmit = useCallback(

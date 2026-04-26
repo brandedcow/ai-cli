@@ -58,9 +58,14 @@ Key hooks in `hooks/`:
 - `useToolCoordinator` — bridges provider's `onToolConfirm` callback to React state via a `Promise` resolve ref
 - `usePersonaLifecycle` — persona load/switch/remove and LLM interview state machine
 - `useSkillLifecycle` — skill list, LLM-driven skill generation, refresh
+- `useSkillsPanel` — open/close state + navigation for the skills selection panel
 - Menu hooks: `usePicker`, `useSlashMenu`, `usePersonaMenu`, `useSkillMenu`, `usePersonaSubcommandMenu`, `useContextMenu`, `useFileMenu`
 
-`App.tsx` holds `ContextManager` in a `useRef` and `contextUsage: ContextUsage` in `useState`. Usage refreshes when `isLoading` flips false (turn boundary) or on segment toggle. `InfoBar` renders a scalable usage bar (left) + model/persona (right). `/context` opens `ContextMenu` for segment toggles and history trimming. `PickerUI.tsx` is a shared generic picker component used by multiple menus; `ConfirmationItem.tsx` is a shared styled confirmation row. `FileMenu.tsx` + `useFileMenu` hook implement `@`-triggered fuzzy file picker — typing `@` in the input scans cwd via `scanFiles()` and shows a filterable list.
+`App.tsx` holds `ContextManager` in a `useRef` and `contextUsage: ContextUsage` in `useState`. Usage refreshes when `isLoading` flips false (turn boundary) or on segment toggle. `InfoBar` renders a scalable usage bar (left) + model/persona (right). `/context` opens `ContextMenu` for segment toggles and history trimming. `PickerUI.tsx` is a shared generic picker component used by multiple menus; `MenuPicker.tsx` is a generic windowed list picker (used by skills and other menus); `ConfirmationItem.tsx` is a shared styled confirmation row. `FileMenu.tsx` + `useFileMenu` hook implement `@`-triggered fuzzy file picker — typing `@` in the input scans cwd via `scanFiles()` and shows a filterable list. `SkillsPanel.tsx` displays the skill list with name/description/source columns.
+
+### Types
+
+`AppEvent` union (user/thinking/assistant/tool_call/confirmation/context_trim) lives in `src/types/events.ts`. `AppMode` (`"normal" | "plan" | "auto"`) and `AppProps` live in `src/ui/types.ts`.
 
 ### Data Flow
 
