@@ -13,8 +13,18 @@ export interface ToolRunResult {
   cancelRequested: boolean;
 }
 
+interface ConfirmedCall {
+  idx: number;
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  action: ToolConfirmAction;
+}
+
 /**
  * Runs a list of tool calls through the confirm → execute → notify loop.
+ * Confirmations are sequential (user reviews one at a time).
+ * Executions of approved tools run in parallel via Promise.all.
  * Caller is responsible for appending the results to their message history.
  * Returns tool results in the same order as `toolCalls`, plus placeholder
  * entries for any tools skipped after a "discuss" break.
@@ -38,11 +48,13 @@ export async function runToolCalls(
   discussMsg: string | null;
   cancelRequested: boolean;
 }> {
-  const results: Array<{ id: string; content: string; isError: boolean }> = [];
   const userTexts: string[] = [];
   let discussMsg: string | null = null;
   let discussIdx = -1;
   let cancelRequested = false;
+
+  // Phase 1: sequential confirmation
+  const confirmedBatch: ConfirmedCall[] = [];
 
   for (let i = 0; i < toolCalls.length; i++) {
     const { id, name, input } = toolCalls[i];
@@ -50,65 +62,95 @@ export async function runToolCalls(
       ? await onToolConfirm(name, input)
       : { action: "allow" };
 
-    let ok: boolean;
-    let content: string;
-
-    if (confirmed.action === "allow") {
-      const context = createToolContext(signal);
-      try {
-        const result = await registry.executeTool(name, context, input);
-        ok = !result.isError;
-        content = result.content;
-      } catch (err) {
-        ok = false;
-        content = `Unexpected error executing tool "${name}": ${err instanceof Error ? err.message : String(err)}`;
-      }
-    } else if (confirmed.action === "block") {
-      ok = false;
-      content = confirmed.message;
-    } else {
-      ok = false;
-      content = confirmed.action === "decline"
-        ? "[cancelled]"
-        : "[tool execution paused — user wants to discuss]";
-    }
-
-    const status: ToolStatus =
-      confirmed.action !== "allow" ? "denied" : ok ? "success" : "error";
-
-    onToolCall?.(name, input, content, status);
-    const isError =
-      confirmed.action === "decline" ||
-      confirmed.action === "discuss" ||
-      (confirmed.action === "allow" && !ok);
-    results.push({ id, content, isError });
-
     if (confirmed.action === "decline") {
+      onToolCall?.(name, input, "[cancelled]", "denied");
       cancelRequested = true;
       break;
     }
 
     if (confirmed.action === "discuss") {
+      onToolCall?.(name, input, "[tool execution paused — user wants to discuss]", "denied");
       discussMsg = `The user wants to discuss the proposed \`${name}\` tool call before deciding.`;
       discussIdx = i;
       break;
     }
+
+    confirmedBatch.push({ idx: i, id, name, input, action: confirmed });
 
     if (confirmed.action === "allow" && confirmed.text) {
       userTexts.push(`User: ${confirmed.text}`);
     }
   }
 
+  // Phase 2: parallel execution of confirmed tools
+  const execResults = await Promise.all(
+    confirmedBatch.map(async ({ idx, id, name, input, action }) => {
+      let ok: boolean;
+      let content: string;
+
+      if (action.action === "allow") {
+        const context = createToolContext(signal);
+        try {
+          const result = await registry.executeTool(name, context, input);
+          ok = !result.isError;
+          content = result.content;
+        } catch (err) {
+          ok = false;
+          content = `Unexpected error executing tool "${name}": ${err instanceof Error ? err.message : String(err)}`;
+        }
+      } else {
+        // block
+        ok = false;
+        content = action.message;
+      }
+
+      const status: ToolStatus =
+        action.action !== "allow" ? "denied" : ok ? "success" : "error";
+
+      // Fire notification as each result is ready (preserves per-tool notification behavior)
+      onToolCall?.(name, input, content, status);
+
+      return {
+        idx,
+        id,
+        content,
+        isError: action.action === "allow" ? !ok : true,
+      };
+    })
+  );
+
+  // Phase 3: assemble results in original toolCalls order
+  const results: Array<{ id: string; content: string; isError: boolean }> = Array(
+    toolCalls.length
+  ).fill(null);
+
+  for (const r of execResults) {
+    results[r.idx] = { id: r.id, content: r.content, isError: r.isError };
+  }
+
   // Placeholders for tools skipped after a "discuss" break
   if (discussIdx !== -1) {
     for (let i = discussIdx + 1; i < toolCalls.length; i++) {
-      results.push({
+      results[i] = {
         id: toolCalls[i].id,
         content: "[tool not executed — a prior tool is under discussion]",
         isError: true,
-      });
+      };
     }
+    // Also add the discuss tool itself as a placeholder (it was never executed)
+    results[discussIdx] = {
+      id: toolCalls[discussIdx].id,
+      content: "[tool execution paused — user wants to discuss]",
+      isError: true,
+    };
   }
 
-  return { results, userTexts, discussMsg, cancelRequested };
+  // Filter out any nulls (tools skipped due to decline with no placeholders)
+  const finalResults = results.filter(Boolean) as Array<{
+    id: string;
+    content: string;
+    isError: boolean;
+  }>;
+
+  return { results: finalResults, userTexts, discussMsg, cancelRequested };
 }

@@ -8,3 +8,4 @@ export * from "./pkg_manager.js";
 export * from "./perm_admin.js";
 export * from "./cron_manager.js";
 export * from "./log_streamer.js";
+export * from "./code_search.js";
