@@ -1,8 +1,6 @@
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
-import { getToolsSummary } from "../tools/index.js";
-import type { Persona } from "./persona.js";
 
 export const DEFAULT_MODEL = "claude-opus-4-6";
 export const PLAN_MODE_PROMPT = `\n\n## Plan Mode\nYou are in plan mode. Do not execute any tools or take actions. Instead: ask clarifying questions to fully understand the task, then produce a detailed step-by-step implementation plan. Describe what you would do and why, but do not do it.`;
@@ -40,15 +38,4 @@ export function loadClaudeMdWithPath(): { content: string; path: string } | null
     }
   }
   return null;
-}
-
-export function loadClaudeMd(): string | null {
-  return loadClaudeMdWithPath()?.content ?? null;
-}
-
-export function buildSystemPrompt(customPrompt?: string, persona?: Persona): string {
-  const claudeMd = loadClaudeMd();
-  const base = customPrompt || claudeMd || BASE_SYSTEM_PROMPT;
-  const personaPrefix = persona?.prompt ? `${persona.prompt}\n\n` : "";
-  return `${personaPrefix}${base}${getToolsSummary()}`;
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { registry, toOllamaTools, getToolsSummary } from "../../tools/index.js";
+import { registry, getToolsSummary } from "../../tools/index.js";
+import { toOllamaTools } from "../../providers/ollama/api.js";
 import type { ToolStatus } from "../../tools/index.js";
 import type { ToolConfirmAction } from "../../core/chat.js";
 
@@ -25,9 +26,14 @@ vi.mock("../../core/client.js", () => ({
   })),
 }));
 
-const mockStreamOllama = vi.fn();
+const { mockStreamOllama, mockToOllamaTools } = vi.hoisted(() => ({
+  mockStreamOllama: vi.fn(),
+  mockToOllamaTools: vi.fn(),
+}));
+
 vi.mock("../../providers/ollama/api.js", () => ({
   streamOllama: mockStreamOllama,
+  toOllamaTools: mockToOllamaTools,
   DEFAULT_OLLAMA_MODEL: "gemma4:26b",
 }));
 
@@ -37,7 +43,6 @@ vi.mock("../../tools/index.js", () => ({
     executeTool: vi.fn(),
   },
   createToolContext: vi.fn(() => ({})),
-  toOllamaTools: vi.fn(),
   getToolsSummary: vi.fn(),
 }));
 

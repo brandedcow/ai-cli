@@ -1,20 +1,8 @@
-import type { Tool, OllamaTool } from "./types.js";
 import { registry } from "./registry.js";
 
 export * from "./types.js";
 export * from "./helpers.js";
 export * from "./registry.js";
-
-export function toOllamaTools(tools: Tool[]): OllamaTool[] {
-  return tools.map((t) => ({
-    type: "function",
-    function: {
-      name: t.name,
-      description: t.description ?? "",
-      parameters: t.input_schema,
-    },
-  }));
-}
 
 export function getToolsDisplay(): string {
   return registry.getAllDefinitions().map((t) => {

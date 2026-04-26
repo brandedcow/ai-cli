@@ -1,5 +1,5 @@
-import { streamOllama, type OllamaMessage } from "./api.js";
-import { toOllamaTools, registry } from "../../tools/index.js";
+import { streamOllama, toOllamaTools, type OllamaMessage } from "./api.js";
+import { registry } from "../../tools/index.js";
 import { runAgentLoop } from "../../core/runner.js";
 import type { Provider, ProviderMessage, StreamResult, ToolConfirmAction } from "../types.js";
 import type { ToolStatus } from "../../tools/index.js";

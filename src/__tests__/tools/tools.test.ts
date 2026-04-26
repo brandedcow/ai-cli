@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { registry, createToolContext, toOllamaTools, getToolsSummary, setSh, setIsMac } from "../../tools/index.js";
+import { registry, createToolContext, getToolsSummary, setSh, setIsMac } from "../../tools/index.js";
+import { toOllamaTools } from "../../providers/ollama/api.js";
 import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";

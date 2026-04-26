@@ -1,7 +1,23 @@
-import type { OllamaTool } from "../../tools/index.js";
+import type { Tool } from "../../tools/index.js";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST ?? "http://localhost:11434";
 export const DEFAULT_OLLAMA_MODEL = "gemma4:26b";
+
+export interface OllamaTool {
+  type: "function";
+  function: { name: string; description: string; parameters: object };
+}
+
+export function toOllamaTools(tools: Tool[]): OllamaTool[] {
+  return tools.map((t) => ({
+    type: "function",
+    function: {
+      name: t.name,
+      description: t.description ?? "",
+      parameters: t.input_schema,
+    },
+  }));
+}
 
 export type OllamaMessage = {
   role: "system" | "user" | "assistant" | "tool";
