@@ -23,16 +23,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("shell_exec", () => {
+describe("run_shell_command", () => {
   it("runs command and returns output", async () => {
-    const { ok, result } = await exec("shell_exec", { command: "echo hello" });
+    const { ok, result } = await exec("run_shell_command", { command: "echo hello" });
     expect(ok).toBe(true);
     expect(result).toBe("MOCK OUT: echo hello");
   });
 
   it("returns error when sh throws (non-zero exit)", async () => {
     setSh(() => { throw new Error("spawn error"); });
-    const { ok, result } = await exec("shell_exec", { command: "fail" });
+    const { ok, result } = await exec("run_shell_command", { command: "fail" });
     expect(ok).toBe(false);
     expect(result).toBe("spawn error");
   });
@@ -44,7 +44,7 @@ describe("shell_exec", () => {
       err.stdout = Buffer.from("");
       throw err;
     });
-    const { ok, result } = await exec("shell_exec", { command: "bad-cmd" });
+    const { ok, result } = await exec("run_shell_command", { command: "bad-cmd" });
     expect(ok).toBe(false);
     expect(result).toContain("error: something went wrong");
   });
@@ -53,14 +53,14 @@ describe("shell_exec", () => {
 describe("real sh helper coverage", () => {
   it("covers real sh impl success path", async () => {
     setSh(real_sh);
-    const { ok, result } = await exec("shell_exec", { command: "echo real" });
+    const { ok, result } = await exec("run_shell_command", { command: "echo real" });
     expect(ok).toBe(true);
     expect(result).toBe("real");
   });
 
   it("covers real sh impl failure path", async () => {
     setSh(real_sh);
-    const { ok } = await exec("shell_exec", { command: "ls /nonexistent_xyz_abc" });
+    const { ok } = await exec("run_shell_command", { command: "ls /nonexistent_xyz_abc" });
     expect(ok).toBe(false);
   });
 });

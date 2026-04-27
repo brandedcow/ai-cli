@@ -2,18 +2,22 @@ import { execSync } from "child_process";
 import { spawnSafe } from "../helpers.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
 
+let _hasRg: boolean | undefined;
 function hasRg(): boolean {
-  try {
-    execSync("which rg", { stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
+  if (_hasRg === undefined) {
+    try {
+      execSync("which rg", { stdio: "pipe" });
+      _hasRg = true;
+    } catch {
+      _hasRg = false;
+    }
   }
+  return _hasRg;
 }
 
-export const codeSearchTool: ToolProvider = {
+export const grepSearchTool: ToolProvider = {
   definition: {
-    name: "code_search",
+    name: "grep_search",
     description: "Search for patterns across files using ripgrep (or grep fallback). Returns matching lines with file paths and line numbers.",
     input_schema: {
       type: "object",

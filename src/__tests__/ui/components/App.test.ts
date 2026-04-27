@@ -129,8 +129,8 @@ describe("App - Chat", () => {
       await new Promise(r => setTimeout(r, 10));
     }
 
-    await waitForFrame(lastFrame, frame => frame.includes("shell_exec"));
-    expect(lastFrame()).toContain("file_manager");
+    await waitForFrame(lastFrame, frame => frame.includes("run_shell_command"));
+    expect(lastFrame()).toContain("read_file");
   });
 
   it("displays model info when /model is submitted", async () => {

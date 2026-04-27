@@ -18,15 +18,15 @@ describe("Integration Suite", () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  describe("Tool Chaining (ls -> read_file)", () => {
-    it("should successfully read a file discovered via ls", async () => {
+  describe("Tool Chaining (run_shell_command -> read_file)", () => {
+    it("should successfully read a file discovered via shell", async () => {
       const events: string[] = [];
-      
+
       const simulator = new SimulatorProvider([
         () => ({
           thought: "I need to see what is in the directory.",
           text: "Listing files...",
-          toolCalls: [{ id: "t1", name: "shell_exec", input: { command: "ls" } }]
+          toolCalls: [{ id: "t1", name: "run_shell_command", input: { command: "ls" } }]
         }),
         (msgs) => {
           const lastMsg = msgs.find(m => m.role === "tool" && m.id === "t1");
@@ -34,7 +34,7 @@ describe("Integration Suite", () => {
             return {
               thought: "I found secret.txt. Reading it now.",
               text: "Reading secret.txt...",
-              toolCalls: [{ id: "t2", name: "file_manager", input: { operation: "read", path: "secret.txt" } }]
+              toolCalls: [{ id: "t2", name: "read_file", input: { path: "secret.txt" } }]
             };
           }
           return { thought: "Error", text: "I couldn't find secret.txt", toolCalls: [] };
@@ -72,8 +72,8 @@ describe("Integration Suite", () => {
       );
 
       expect(events).toEqual([
-        "tool:shell_exec:success",
-        "tool:file_manager:success"
+        "tool:run_shell_command:success",
+        "tool:read_file:success"
       ]);
       expect(result.text).toContain("The magic word is: integration");
       expect(result.messages).toHaveLength(6);
@@ -81,12 +81,12 @@ describe("Integration Suite", () => {
 
     it("should handle tool errors and allow AI to recover", async () => {
       const events: string[] = [];
-      
+
       const simulator = new SimulatorProvider([
         () => ({
           thought: "Trying bad command",
           text: "Running...",
-          toolCalls: [{ id: "t1", name: "shell_exec", input: { command: "non_existent_command" } }]
+          toolCalls: [{ id: "t1", name: "run_shell_command", input: { command: "non_existent_command" } }]
         }),
         (msgs) => {
           const toolMsg = msgs.find(m => m.role === "tool" && m.id === "t1");
@@ -94,7 +94,7 @@ describe("Integration Suite", () => {
             return {
               thought: "The command failed. I will list files instead.",
               text: "Command failed, listing files...",
-              toolCalls: [{ id: "t2", name: "file_manager", input: { operation: "list", path: "." } }]
+              toolCalls: [{ id: "t2", name: "list_directory", input: { path: "." } }]
             };
           }
           return { thought: "Error", text: "Didn't see tool error", toolCalls: [] };
@@ -126,8 +126,8 @@ describe("Integration Suite", () => {
       );
 
       expect(events).toEqual([
-        "tool:shell_exec:error",
-        "tool:file_manager:success"
+        "tool:run_shell_command:error",
+        "tool:list_directory:success"
       ]);
       expect(result.text).toBe("I recovered from the error.");
     });
@@ -143,7 +143,7 @@ describe("Integration Suite", () => {
         () => ({
           thought: "Reading from custom config",
           text: "Reading config...",
-          toolCalls: [{ id: "t1", name: "file_manager", input: { operation: "read", path: join(customConfigDir, "config.json") } }]
+          toolCalls: [{ id: "t1", name: "read_file", input: { path: join(customConfigDir, "config.json") } }]
         }),
         () => ({
           thought: "Done",

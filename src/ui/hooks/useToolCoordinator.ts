@@ -11,34 +11,26 @@ export interface ToolCoordinator {
 }
 
 const PLAN_ALLOWED_TOOLS = new Set([
-  "file_manager",
-  "code_search",
-  "git_reader",
-  "proc_monitor",
-  "sys_telemetry",
-  "log_streamer",
-  "net_tool",
+  "read_file", "list_directory", "grep_search", "glob",
+  "git_reader", "proc_monitor", "sys_telemetry", "log_streamer", "net_tool",
+  "web_fetch", "ask_user", "activate_skill", "save_memory",
 ]);
-const PLAN_BLOCKED_FILE_OPS = new Set(["write", "delete", "move", "copy", "patch"]);
-const AUTO_BLOCKED_TOOLS = new Set(["shell_exec", "verify", "svc_control", "pkg_manager", "perm_admin", "cron_manager"]);
-const AUTO_BLOCKED_FILE_OPS = PLAN_BLOCKED_FILE_OPS;
+const AUTO_BLOCKED_TOOLS = new Set([
+  "run_shell_command", "write_file", "replace",
+  "verify", "svc_control", "pkg_manager", "perm_admin", "cron_manager",
+  "enter_plan_mode",
+]);
 
-export function getPlanDecision(name: string, input: Record<string, unknown>): ToolConfirmAction {
+export function getPlanDecision(name: string, _input: Record<string, unknown>): ToolConfirmAction {
   if (!PLAN_ALLOWED_TOOLS.has(name)) {
     return { action: "block", message: `[${name} not available in plan mode]` };
-  }
-  if (name === "file_manager" && PLAN_BLOCKED_FILE_OPS.has(input.operation as string)) {
-    return { action: "block", message: `[file_manager ${input.operation} not available in plan mode]` };
   }
   return { action: "allow" };
 }
 
-export function getAutoDecision(name: string, input: Record<string, unknown>): ToolConfirmAction {
+export function getAutoDecision(name: string, _input: Record<string, unknown>): ToolConfirmAction {
   if (AUTO_BLOCKED_TOOLS.has(name)) {
     return { action: "block", message: `[${name} not available in auto mode]` };
-  }
-  if (name === "file_manager" && AUTO_BLOCKED_FILE_OPS.has(input.operation as string)) {
-    return { action: "block", message: `[file_manager ${input.operation} not available in auto mode]` };
   }
   return { action: "allow" };
 }

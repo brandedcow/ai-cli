@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "os";
 import { isSafePath } from "../utils/paths.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "./types.js";
 import { ToolValidationError } from "./utils/validate.js";
+import { getToolContextCallbacks } from "./context_callbacks.js";
 import * as handlers from "./handlers/index.js";
 
 export class ToolRegistry {
@@ -77,12 +78,15 @@ export function createToolContext(
   const finalConfigDir = configDir || resolve(homedir(), ".ai-cli");
   const finalTempDir = tempDir || tmpdir();
 
+  const { onEnterPlanMode, onActivateSkill } = getToolContextCallbacks();
   return {
     cwd: finalCwd,
     configDir: finalConfigDir,
     tempDir: finalTempDir,
     isSafePath: (path: string) => isSafePath(path, finalCwd, finalConfigDir, finalTempDir),
     signal,
+    onEnterPlanMode,
+    onActivateSkill,
   };
 }
 

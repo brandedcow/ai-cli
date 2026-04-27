@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { registry, createToolContext, setSh, setIsMac } from "../../tools/index.js";
-import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { mkdtempSync, writeFileSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -24,113 +24,86 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("file_manager", () => {
+describe("write_file + read_file", () => {
   it("write then read roundtrip", async () => {
     const dir = tmpDir();
     const path = join(dir, "test.txt");
     const content = "hello from test";
 
-    const writeOut = await exec("file_manager", { operation: "write", path, content });
+    const writeOut = await exec("write_file", { path, content });
     expect(writeOut.ok).toBe(true);
     expect(writeOut.result).toContain("bytes");
 
-    const readOut = await exec("file_manager", { operation: "read", path });
+    const readOut = await exec("read_file", { path });
     expect(readOut.ok).toBe(true);
     expect(readOut.result).toBe(content);
   });
 
-  it("write empty content if not provided", async () => {
+  it("write empty content", async () => {
     const dir = tmpDir();
     const path = join(dir, "empty.txt");
-    await exec("file_manager", { operation: "write", path });
-    const { result } = await exec("file_manager", { operation: "read", path });
+    await exec("write_file", { path, content: "" });
+    const { result } = await exec("read_file", { path });
     expect(result).toBe("");
   });
 
   it("read denied outside allowed directories", async () => {
-    const { ok, result } = await exec("file_manager", { operation: "read", path: "/etc/passwd" });
+    const { ok, result } = await exec("read_file", { path: "/etc/passwd" });
     expect(ok).toBe(false);
     expect(result).toContain("Permission denied");
   });
 
-  it("list returns directory entries and handles empty", async () => {
+  it("write denied outside allowed directories", async () => {
+    const { ok, result } = await exec("write_file", { path: "/etc/evil.txt", content: "x" });
+    expect(ok).toBe(false);
+    expect(result).toContain("Permission denied");
+  });
+});
+
+describe("list_directory", () => {
+  it("returns directory entries and handles empty", async () => {
     const dir = tmpDir();
     writeFileSync(join(dir, "a.txt"), "a");
     mkdirSync(join(dir, "subdir"));
 
-    const { ok, result } = await exec("file_manager", { operation: "list", path: dir });
+    const { ok, result } = await exec("list_directory", { path: dir });
     expect(ok).toBe(true);
     expect(result).toContain("- a.txt");
     expect(result).toContain("d subdir");
 
     const emptyDir = tmpDir();
-    const { result: emptyRes } = await exec("file_manager", { operation: "list", path: emptyDir });
+    const { result: emptyRes } = await exec("list_directory", { path: emptyDir });
     expect(emptyRes).toBe("(empty)");
   });
 
-  it("list denied outside allowed directories", async () => {
-    const { ok, result } = await exec("file_manager", { operation: "list", path: "/etc" });
+  it("denied outside allowed directories", async () => {
+    const { ok, result } = await exec("list_directory", { path: "/etc" });
     expect(ok).toBe(false);
     expect(result).toContain("Permission denied");
   });
+});
 
-  it("delete removes file", async () => {
-    const dir = tmpDir();
-    const path = join(dir, "del.txt");
-    writeFileSync(path, "bye");
-
-    const { ok } = await exec("file_manager", { operation: "delete", path });
-    expect(ok).toBe(true);
-    expect(existsSync(path)).toBe(false);
-  });
-
-  it("move renames file", async () => {
-    const dir = tmpDir();
-    const src = join(dir, "src.txt");
-    const dest = join(dir, "dest.txt");
-    writeFileSync(src, "data");
-
-    const { ok, result } = await exec("file_manager", { operation: "move", path: src, destination: dest });
-    expect(ok).toBe(true);
-    expect(result).toContain("→");
-    expect(existsSync(dest)).toBe(true);
-    expect(existsSync(src)).toBe(false);
-  });
-
-  it("copy duplicates file", async () => {
-    const dir = tmpDir();
-    const src = join(dir, "orig.txt");
-    const dest = join(dir, "copy.txt");
-    writeFileSync(src, "data");
-
-    const { ok } = await exec("file_manager", { operation: "copy", path: src, destination: dest });
-    expect(ok).toBe(true);
-    expect(existsSync(src)).toBe(true);
-    expect(existsSync(dest)).toBe(true);
-  });
-
-  it("patch replaces unique string in file", async () => {
+describe("replace", () => {
+  it("replaces unique string in file", async () => {
     const dir = tmpDir();
     const path = join(dir, "patch.txt");
     writeFileSync(path, "hello world");
-    const { ok, result } = await exec("file_manager", {
-      operation: "patch",
+    const { ok, result } = await exec("replace", {
       path,
       old_string: "world",
       new_string: "test",
     });
     expect(ok).toBe(true);
     expect(result).toContain("Patched");
-    const { result: read } = await exec("file_manager", { operation: "read", path });
+    const { result: read } = await exec("read_file", { path });
     expect(read).toBe("hello test");
   });
 
-  it("patch fails if old_string not found", async () => {
+  it("fails if old_string not found", async () => {
     const dir = tmpDir();
     const path = join(dir, "patch.txt");
     writeFileSync(path, "hello world");
-    const { ok, result } = await exec("file_manager", {
-      operation: "patch",
+    const { ok, result } = await exec("replace", {
       path,
       old_string: "missing",
       new_string: "x",
@@ -139,12 +112,11 @@ describe("file_manager", () => {
     expect(result).toContain("not found");
   });
 
-  it("patch fails if old_string not unique", async () => {
+  it("fails if old_string not unique", async () => {
     const dir = tmpDir();
     const path = join(dir, "patch.txt");
     writeFileSync(path, "a a a");
-    const { ok, result } = await exec("file_manager", {
-      operation: "patch",
+    const { ok, result } = await exec("replace", {
       path,
       old_string: "a",
       new_string: "b",
@@ -153,62 +125,13 @@ describe("file_manager", () => {
     expect(result).toContain("not unique");
   });
 
-  it("patch requires old_string", async () => {
-    const dir = tmpDir();
-    const path = join(dir, "patch.txt");
-    writeFileSync(path, "content");
-    const { ok } = await exec("file_manager", { operation: "patch", path, new_string: "x" });
-    expect(ok).toBe(false);
-  });
-
-  it("patch requires new_string", async () => {
-    const dir = tmpDir();
-    const path = join(dir, "patch.txt");
-    writeFileSync(path, "content");
-    const { ok } = await exec("file_manager", { operation: "patch", path, old_string: "content" });
-    expect(ok).toBe(false);
-  });
-
-  it("patch denied outside allowed directories", async () => {
-    const { ok, result } = await exec("file_manager", {
-      operation: "patch",
+  it("denied outside allowed directories", async () => {
+    const { ok, result } = await exec("replace", {
       path: "/etc/hosts",
       old_string: "a",
       new_string: "b",
     });
     expect(ok).toBe(false);
     expect(result).toContain("Permission denied");
-  });
-
-  it("move denied if destination outside allowed directories", async () => {
-    const dir = tmpDir();
-    const src = join(dir, "src.txt");
-    writeFileSync(src, "data");
-    const { ok, result } = await exec("file_manager", {
-      operation: "move",
-      path: src,
-      destination: "/etc/evil",
-    });
-    expect(ok).toBe(false);
-    expect(result).toContain("Permission denied");
-  });
-
-  it("copy denied if destination outside allowed directories", async () => {
-    const dir = tmpDir();
-    const src = join(dir, "orig.txt");
-    writeFileSync(src, "data");
-    const { ok, result } = await exec("file_manager", {
-      operation: "copy",
-      path: src,
-      destination: "/etc/evil",
-    });
-    expect(ok).toBe(false);
-    expect(result).toContain("Permission denied");
-  });
-
-  it("unknown operation returns error string", async () => {
-    const { ok, result } = await exec("file_manager", { operation: "teleport", path: "/tmp" });
-    expect(ok).toBe(false);
-    expect(result).toContain("Unknown operation");
   });
 });

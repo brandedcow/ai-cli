@@ -1,4 +1,10 @@
-import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import React, {
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  useEffect,
+} from "react";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { Box, Text, useApp, useInput, useStdout } from "ink";
@@ -20,13 +26,19 @@ import { usePersonaLifecycle } from "../hooks/usePersonaLifecycle.js";
 import { useSkillLifecycle } from "../hooks/useSkillLifecycle.js";
 import { ALL_COMMANDS } from "../../core/commands.js";
 import { listPersonas, loadPersona } from "../../core/chat.js";
+import { setToolContextCallbacks } from "../../tools/context_callbacks.js";
 import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { inferLanguage } from "../../utils/files.js";
 import { savePlanToFile } from "../../utils/plans.js";
 import { execute as executeCommand } from "../commands/registry.js";
 import type { AppProps, AppMode } from "../types.js";
 
-export function App({ model, provider, persona: initialPersona, contextManager }: AppProps) {
+export function App({
+  model,
+  provider,
+  persona: initialPersona,
+  contextManager,
+}: AppProps) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const columns = stdout?.columns ?? 80;
@@ -44,7 +56,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const lastSavedEventIdRef = useRef<string | null>(null);
 
   const [contextUsage, setContextUsage] = useState<ContextUsage>(() =>
-    contextManager.getUsage([])
+    contextManager.getUsage([]),
   );
   const [clearCount, setClearCount] = useState(0);
   const contextMenu = useContextMenu();
@@ -57,11 +69,16 @@ export function App({ model, provider, persona: initialPersona, contextManager }
     }
   }, [chat.isLoading, persona.isLoading, chat.llmMessages]);
 
+  // Wire ToolContext callbacks once on mount
+  useEffect(() => {
+    setToolContextCallbacks({ onEnterPlanMode: () => setMode("plan") });
+  }, [setMode]);
+
   // Sync plan mode segment with context manager
   useEffect(() => {
     contextManagerRef.current.setPlanMode(mode === "plan");
     setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
   // Plan saving logic
@@ -75,7 +92,11 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         }
       }
 
-      if (lastAssistant && lastAssistant.type === "assistant" && lastAssistant.id !== lastSavedEventIdRef.current) {
+      if (
+        lastAssistant &&
+        lastAssistant.type === "assistant" &&
+        lastAssistant.id !== lastSavedEventIdRef.current
+      ) {
         lastSavedEventIdRef.current = lastAssistant.id;
         const path = savePlanToFile(lastAssistant.text);
         chat.pushEvent({ type: "plan_saved", path });
@@ -88,9 +109,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const personaSubMenu = usePersonaSubcommandMenu(inputValue);
   const personaMenu = usePersonaMenu(inputValue, persona.availablePersonas);
 
-  const handleConfirm = useCallback((result: import("../../providers/types.js").ToolConfirmAction) => {
-    tools.handleConfirm(result, chat.pushEvent);
-  }, [tools, chat.pushEvent]);
+  const handleConfirm = useCallback(
+    (result: import("../../providers/types.js").ToolConfirmAction) => {
+      tools.handleConfirm(result, chat.pushEvent);
+    },
+    [tools, chat.pushEvent],
+  );
 
   const handleCancel = useCallback(() => {
     if (chat.isLoading) {
@@ -146,7 +170,19 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       };
       executeCommand(commandName, ctx, args);
     },
-    [exit, model, provider, chat, persona, skill, tools, contextMenu, skillsPanel, setContextUsage, setMode], // eslint-disable-line react-hooks/exhaustive-deps
+    [
+      exit,
+      model,
+      provider,
+      chat,
+      persona,
+      skill,
+      tools,
+      contextMenu,
+      skillsPanel,
+      setContextUsage,
+      setMode,
+    ], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSubmit = useCallback(
@@ -159,7 +195,10 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           persona.cancelInterview();
           setInputValue("");
           chat.pushEvent({ type: "user", text: "/cancel" });
-          chat.pushEvent({ type: "assistant", text: "Persona interview cancelled." });
+          chat.pushEvent({
+            type: "assistant",
+            text: "Persona interview cancelled.",
+          });
           return;
         }
         setInputValue("");
@@ -183,16 +222,34 @@ export function App({ model, provider, persona: initialPersona, contextManager }
 
       setInputValue("");
       const expanded = expandFileRefs(trimmed);
-      void chat.startTurn(trimmed, expanded, model, provider, contextManagerRef.current, tools.onToolConfirm);
+      void chat.startTurn(
+        trimmed,
+        expanded,
+        model,
+        provider,
+        contextManagerRef.current,
+        tools.onToolConfirm,
+      );
     },
-    [persona, chat, tools, model, provider, exit, expandFileRefs, handleSlashCommand],
+    [
+      persona,
+      chat,
+      tools,
+      model,
+      provider,
+      exit,
+      expandFileRefs,
+      handleSlashCommand,
+    ],
   );
 
   useInput(
     (char, key) => {
       // Shift-Tab sends \x1b[Z; ink maps it to key.shift=true + key.tab=true
       if (key.tab && key.shift) {
-        setMode((prev) => prev === "normal" ? "plan" : prev === "plan" ? "auto" : "normal");
+        setMode((prev) =>
+          prev === "normal" ? "plan" : prev === "plan" ? "auto" : "normal",
+        );
         return;
       }
 
@@ -210,8 +267,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (skillsPanel.isOpen) {
-        if (key.upArrow) { skillsPanel.moveUp(); return; }
-        if (key.downArrow) { skillsPanel.moveDown(skillsPanel.skills.length); return; }
+        if (key.upArrow) {
+          skillsPanel.moveUp();
+          return;
+        }
+        if (key.downArrow) {
+          skillsPanel.moveDown(skillsPanel.skills.length);
+          return;
+        }
         if (key.return) {
           const s = skillsPanel.getSelectedSkill();
           if (s) {
@@ -225,13 +288,22 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (contextMenu.isOpen) {
-        if (key.upArrow) { contextMenu.moveUp(); return; }
-        if (key.downArrow) { contextMenu.moveDown(contextMenu.totalItems); return; }
+        if (key.upArrow) {
+          contextMenu.moveUp();
+          return;
+        }
+        if (key.downArrow) {
+          contextMenu.moveDown(contextMenu.totalItems);
+          return;
+        }
         if (key.return) {
-          if (contextMenu.selectedIndex === 3) { // Trim row
+          if (contextMenu.selectedIndex === 3) {
+            // Trim row
             if (contextMenu.trimInputActive) {
               contextMenu.executeTrim(contextManagerRef.current, chat);
-              setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
+              setContextUsage(
+                contextManagerRef.current.getUsage(chat.llmMessages),
+              );
             } else {
               contextMenu.toggleTrim();
             }
@@ -243,7 +315,9 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           const segKey = keys[contextMenu.selectedIndex];
           if (segKey) {
             contextManagerRef.current.toggleSegment(segKey);
-            setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
+            setContextUsage(
+              contextManagerRef.current.getUsage(chat.llmMessages),
+            );
           }
           return;
         }
@@ -255,8 +329,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (slashMenu.isOpen) {
-        if (key.upArrow) { slashMenu.moveUp(); return; }
-        if (key.downArrow) { slashMenu.moveDown(slashMenu.filteredCommands.length); return; }
+        if (key.upArrow) {
+          slashMenu.moveUp();
+          return;
+        }
+        if (key.downArrow) {
+          slashMenu.moveDown(slashMenu.filteredCommands.length);
+          return;
+        }
         if (key.tab) {
           const cmd = slashMenu.getSelectedCommand();
           if (cmd) {
@@ -278,8 +358,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (fileMenu.isOpen) {
-        if (key.upArrow) { fileMenu.moveUp(); return; }
-        if (key.downArrow) { fileMenu.moveDown(fileMenu.filteredFiles.length); return; }
+        if (key.upArrow) {
+          fileMenu.moveUp();
+          return;
+        }
+        if (key.downArrow) {
+          fileMenu.moveDown(fileMenu.filteredFiles.length);
+          return;
+        }
         if (key.tab || key.return) {
           const file = fileMenu.getSelectedFile();
           if (file) {
@@ -295,8 +381,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (personaSubMenu.isOpen) {
-        if (key.upArrow) { personaSubMenu.moveUp(); return; }
-        if (key.downArrow) { personaSubMenu.moveDown(personaSubMenu.filteredItems.length); return; }
+        if (key.upArrow) {
+          personaSubMenu.moveUp();
+          return;
+        }
+        if (key.downArrow) {
+          personaSubMenu.moveDown(personaSubMenu.filteredItems.length);
+          return;
+        }
         if (key.return) {
           const name = personaSubMenu.getSelectedName();
           if (name && !inputValue.endsWith(`${name} `)) {
@@ -309,8 +401,14 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       }
 
       if (personaMenu.isOpen) {
-        if (key.upArrow) { personaMenu.moveUp(); return; }
-        if (key.downArrow) { personaMenu.moveDown(personaMenu.filteredItems.length); return; }
+        if (key.upArrow) {
+          personaMenu.moveUp();
+          return;
+        }
+        if (key.downArrow) {
+          personaMenu.moveDown(personaMenu.filteredItems.length);
+          return;
+        }
         if (key.return) {
           const name = personaMenu.getSelectedName();
           if (name && !inputValue.endsWith(name)) {
@@ -321,7 +419,6 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           }
         }
       }
-
     },
     { isActive: true },
   );
@@ -334,8 +431,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           selectedIndex={slashMenu.selectedIndex}
           renderItem={(cmd, isSelected) => (
             <Box>
-              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
-              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{"/" + cmd.name}</Text>
+              <Text color="cyan" bold={isSelected}>
+                {isSelected ? "› " : "  "}
+              </Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>
+                {"/" + cmd.name}
+              </Text>
               <Text color="gray">{" — " + cmd.description}</Text>
             </Box>
           )}
@@ -349,8 +450,12 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           selectedIndex={fileMenu.selectedIndex}
           renderItem={(file, isSelected) => (
             <Box>
-              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
-              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{file.relativePath}</Text>
+              <Text color="cyan" bold={isSelected}>
+                {isSelected ? "› " : "  "}
+              </Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>
+                {file.relativePath}
+              </Text>
             </Box>
           )}
         />
@@ -363,9 +468,15 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           selectedIndex={personaSubMenu.selectedIndex}
           renderItem={(item, isSelected) => (
             <Box>
-              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
-              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{item.name}</Text>
-              {item.description && <Text color="gray">{" — " + item.description}</Text>}
+              <Text color="cyan" bold={isSelected}>
+                {isSelected ? "› " : "  "}
+              </Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>
+                {item.name}
+              </Text>
+              {item.description && (
+                <Text color="gray">{" — " + item.description}</Text>
+              )}
             </Box>
           )}
         />
@@ -378,9 +489,15 @@ export function App({ model, provider, persona: initialPersona, contextManager }
           selectedIndex={personaMenu.selectedIndex}
           renderItem={(item, isSelected) => (
             <Box>
-              <Text color="cyan" bold={isSelected}>{isSelected ? "› " : "  "}</Text>
-              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>{item.name}</Text>
-              {item.description && <Text color="gray">{" — " + item.description}</Text>}
+              <Text color="cyan" bold={isSelected}>
+                {isSelected ? "› " : "  "}
+              </Text>
+              <Text bold={isSelected} color={isSelected ? "cyan" : "white"}>
+                {item.name}
+              </Text>
+              {item.description && (
+                <Text color="gray">{" — " + item.description}</Text>
+              )}
             </Box>
           )}
         />
@@ -405,7 +522,15 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       );
     }
     return null;
-  }, [slashMenu, fileMenu, personaSubMenu, personaMenu, skillsPanel, contextMenu, contextUsage]);
+  }, [
+    slashMenu,
+    fileMenu,
+    personaSubMenu,
+    personaMenu,
+    skillsPanel,
+    contextMenu,
+    contextUsage,
+  ]);
 
   return (
     <Box flexDirection="column" width={columns}>

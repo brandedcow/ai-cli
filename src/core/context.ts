@@ -1,6 +1,7 @@
 import { BASE_SYSTEM_PROMPT, MODEL_CONTEXT_WINDOWS, DEFAULT_CONTEXT_WINDOW, PLAN_MODE_PROMPT, loadClaudeMdWithPath } from "./config.js";
 import { getToolsSummary } from "../tools/index.js";
 import { buildRepoMap } from "./repo_map.js";
+import { loadMemories } from "./memory.js";
 import type { Persona } from "./persona.js";
 import type { ProviderMessage } from "../providers/types.js";
 
@@ -37,6 +38,7 @@ export class ContextManager {
   private contextWindow: number;
   private planModeEnabled = false;
   private repoMapContent: string;
+  private cwd: string;
 
   constructor(opts: {
     model: string;
@@ -44,13 +46,14 @@ export class ContextManager {
     customPrompt?: string;
     cwd?: string;
   }) {
+    this.cwd = opts.cwd ?? process.cwd();
     const loaded = loadClaudeMdWithPath();
     this.claudeMdContent = loaded?.content ?? null;
     this.claudeMdPath = loaded?.path ?? null;
     this.personaPrompt = opts.persona?.prompt;
     this.customPrompt = opts.customPrompt;
     this.contextWindow = MODEL_CONTEXT_WINDOWS[opts.model] ?? DEFAULT_CONTEXT_WINDOW;
-    this.repoMapContent = buildRepoMap(opts.cwd ?? process.cwd());
+    this.repoMapContent = buildRepoMap(this.cwd);
   }
 
   getClaudeMdPath(): string | null {
@@ -93,8 +96,9 @@ export class ContextManager {
       this.toggles.repoMap && this.repoMapContent
         ? `\n\n${this.repoMapContent}`
         : "";
+    const memorySuffix = loadMemories(this.cwd);
     const planModeSuffix = this.planModeEnabled ? PLAN_MODE_PROMPT : "";
-    return `${personaPrefix}${base}${toolsSuffix}${repoMapSuffix}${planModeSuffix}`;
+    return `${personaPrefix}${base}${toolsSuffix}${repoMapSuffix}${memorySuffix}${planModeSuffix}`;
   }
 
   /** Estimate context usage. Messages are passed in (not stored internally). */

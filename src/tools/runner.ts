@@ -85,7 +85,7 @@ export async function runToolCalls(
 
     confirmedBatch.push({ idx: i, id, name, input, action: confirmed });
 
-    if (confirmed.action === "allow" && confirmed.text) {
+    if (confirmed.action === "allow" && confirmed.text && name !== "ask_user") {
       userTexts.push(`User: ${confirmed.text}`);
     }
   }
@@ -97,14 +97,20 @@ export async function runToolCalls(
       let content: string;
 
       if (action.action === "allow") {
-        const context = createToolContext(signal, cwd, configDir, tempDir);
-        try {
-          const result = await registry.executeTool(name, context, input);
-          ok = !result.isError;
-          content = result.content;
-        } catch (err) {
-          ok = false;
-          content = `Unexpected error executing tool "${name}": ${err instanceof Error ? err.message : String(err)}`;
+        if (name === "ask_user") {
+          // User's typed note is the direct answer
+          ok = true;
+          content = action.text || "";
+        } else {
+          const context = createToolContext(signal, cwd, configDir, tempDir);
+          try {
+            const result = await registry.executeTool(name, context, input);
+            ok = !result.isError;
+            content = result.content;
+          } catch (err) {
+            ok = false;
+            content = `Unexpected error executing tool "${name}": ${err instanceof Error ? err.message : String(err)}`;
+          }
         }
       } else if (action.action === "block") {
         ok = false;

@@ -25,6 +25,8 @@ export interface ToolContext {
   tempDir: string;
   isSafePath: (path: string) => boolean;
   signal?: AbortSignal;
+  onEnterPlanMode?: () => void;
+  onActivateSkill?: (name: string) => void;
 }
 
 /**
