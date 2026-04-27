@@ -67,7 +67,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   // Plan saving logic
   useEffect(() => {
     if (!chat.isLoading && mode === "plan") {
-      let lastAssistant: any = null;
+      let lastAssistant: import("../../types/events.js").AppEvent | null = null;
       for (let i = chat.events.length - 1; i >= 0; i--) {
         if (chat.events[i].type === "assistant") {
           lastAssistant = chat.events[i];
@@ -75,7 +75,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         }
       }
 
-      if (lastAssistant && lastAssistant.id !== lastSavedEventIdRef.current) {
+      if (lastAssistant && lastAssistant.type === "assistant" && lastAssistant.id !== lastSavedEventIdRef.current) {
         lastSavedEventIdRef.current = lastAssistant.id;
         const path = savePlanToFile(lastAssistant.text);
         chat.pushEvent({ type: "plan_saved", path });

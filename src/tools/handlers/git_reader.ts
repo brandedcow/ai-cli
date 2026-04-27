@@ -53,10 +53,11 @@ export const gitReaderTool: ToolProvider = {
     if (currentArg) parsedArgs.push(currentArg);
 
     // Safety check: prevent operations on files outside workspace
-    // Git commands like blame/diff/show might take file paths.
     for (const arg of parsedArgs) {
       if (arg.includes("/") || arg.includes("..")) {
-        if (!context.isSafePath(arg)) {
+        // Strip leading flags (e.g. --output=) or assignments (e.g. CC=gcc)
+        const cleanPath = arg.replace(/^-+[^=]*=/, "").replace(/^[^=]*=/, "");
+        if (!context.isSafePath(cleanPath)) {
           return { content: `Access denied to path: ${arg}`, isError: true };
         }
       }

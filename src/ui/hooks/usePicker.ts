@@ -84,11 +84,15 @@ export function usePicker(onConfirm: (result: ToolConfirmAction) => void): UsePi
 
     // Tab enters note mode only when allow is selected
     if (key.tab) {
-      if (PICKER_OPTIONS[currentIndex].action === "allow") {
-        noteModeRef.current = true;
-        setNoteMode(true);
+      if (!key.shift) {
+        if (PICKER_OPTIONS[currentIndex].action === "allow") {
+          noteModeRef.current = true;
+          setNoteMode(true);
+        }
+        return true;
       }
-      return true;
+      // Allow Shift+Tab to bubble up for mode switching
+      return false;
     } else if (key.upArrow) {
       const next = (currentIndex - 1 + PICKER_OPTIONS.length) % PICKER_OPTIONS.length;
       selectedIndexRef.current = next;

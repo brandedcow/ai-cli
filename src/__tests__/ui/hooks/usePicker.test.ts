@@ -130,6 +130,60 @@ describe("usePicker", () => {
       stdin.write(ENTER);
       expect(onConfirm).toHaveBeenCalledWith({ action: "allow" });
     });
+
+    it("Shift+Tab does not enter note mode and is not consumed", () => {
+      // We need to test the hook directly to check the return value of handleInput
+      const onConfirm = vi.fn();
+      let capturedPicker: any;
+      function TestComponent() {
+        capturedPicker = usePicker(onConfirm);
+        return null;
+      }
+      render(React.createElement(TestComponent));
+
+      // Simulate Shift+Tab
+      const consumed = capturedPicker.handleInput("", { tab: true, shift: true } as any);
+      
+      expect(consumed).toBe(false);
+      expect(capturedPicker.noteMode).toBe(false);
+    });
+
+    it("regular Tab enters note mode and is consumed", async () => {
+      const onConfirm = vi.fn();
+      let capturedPicker: any;
+      function TestComponent() {
+        capturedPicker = usePicker(onConfirm);
+        return null;
+      }
+      render(React.createElement(TestComponent));
+
+      // Simulate Tab
+      const consumed = capturedPicker.handleInput("", { tab: true, shift: false } as any);
+      expect(consumed).toBe(true);
+      
+      // Wait for re-render
+      await new Promise(r => setTimeout(r, 10));
+      expect(capturedPicker.noteMode).toBe(true);
+    });
+
+    it("Shift+Tab is not consumed even in note mode", async () => {
+      const onConfirm = vi.fn();
+      let capturedPicker: any;
+      function TestComponent() {
+        capturedPicker = usePicker(onConfirm);
+        return null;
+      }
+      render(React.createElement(TestComponent));
+
+      // Enter note mode
+      capturedPicker.handleInput("", { tab: true, shift: false } as any);
+      await new Promise(r => setTimeout(r, 10));
+      expect(capturedPicker.noteMode).toBe(true);
+
+      // Try Shift+Tab in note mode
+      const consumed = capturedPicker.handleInput("", { tab: true, shift: true } as any);
+      expect(consumed).toBe(false);
+    });
   });
 
   describe("esc behavior", () => {
