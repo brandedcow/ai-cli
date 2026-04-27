@@ -1,4 +1,5 @@
 import { readFileSync, unlinkSync, readdirSync, cpSync, renameSync } from "fs";
+import { resolve } from "path";
 import { writeAtomicSync } from "../../utils/fs.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
 
@@ -25,14 +26,20 @@ export const fileManagerTool: ToolProvider = {
   },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
-    const path = input.path as string;
+    const rawPath = input.path as any;
+
+    if (typeof rawPath !== "string") {
+      return { content: `Invalid path: expected string, got ${typeof rawPath}`, isError: true };
+    }
+
+    const path = resolve(context.cwd, rawPath);
 
     try {
       switch (op) {
         case "read": {
           if (!context.isSafePath(path)) {
             return {
-              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              content: `Permission denied: path "${rawPath}" is outside allowed directories.`,
               isError: true,
             };
           }
@@ -41,28 +48,28 @@ export const fileManagerTool: ToolProvider = {
         case "write": {
           if (!context.isSafePath(path)) {
             return {
-              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              content: `Permission denied: path "${rawPath}" is outside allowed directories.`,
               isError: true
             };
           }
           const content = (input.content as string) ?? "";
           writeAtomicSync(path, content);
-          return { content: `Written ${content.length} bytes to ${path}` };
+          return { content: `Written ${content.length} bytes to ${rawPath}` };
         }
         case "delete": {
           if (!context.isSafePath(path)) {
             return {
-              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              content: `Permission denied: path "${rawPath}" is outside allowed directories.`,
               isError: true
             };
           }
           unlinkSync(path);
-          return { content: `Deleted ${path}` };
+          return { content: `Deleted ${rawPath}` };
         }
         case "list": {
           if (!context.isSafePath(path)) {
             return {
-              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              content: `Permission denied: path "${rawPath}" is outside allowed directories.`,
               isError: true,
             };
           }
@@ -71,7 +78,11 @@ export const fileManagerTool: ToolProvider = {
           return { content };
         }
         case "move": {
-          const dest = input.destination as string;
+          const rawDest = input.destination as any;
+          if (typeof rawDest !== "string") {
+            return { content: `Invalid destination: expected string, got ${typeof rawDest}`, isError: true };
+          }
+          const dest = resolve(context.cwd, rawDest);
           if (!context.isSafePath(path) || !context.isSafePath(dest)) {
             return {
               content: "Permission denied: path or destination is outside allowed directories.",
@@ -79,10 +90,14 @@ export const fileManagerTool: ToolProvider = {
             };
           }
           renameSync(path, dest);
-          return { content: `Moved ${path} → ${dest}` };
+          return { content: `Moved ${rawPath} → ${rawDest}` };
         }
         case "copy": {
-          const dest = input.destination as string;
+          const rawDest = input.destination as any;
+          if (typeof rawDest !== "string") {
+            return { content: `Invalid destination: expected string, got ${typeof rawDest}`, isError: true };
+          }
+          const dest = resolve(context.cwd, rawDest);
           if (!context.isSafePath(path) || !context.isSafePath(dest)) {
             return {
               content: "Permission denied: path or destination is outside allowed directories.",
@@ -90,19 +105,19 @@ export const fileManagerTool: ToolProvider = {
             };
           }
           cpSync(path, dest, { recursive: true });
-          return { content: `Copied ${path} → ${dest}` };
+          return { content: `Copied ${rawPath} → ${rawDest}` };
         }
         case "patch": {
           if (!context.isSafePath(path)) {
             return {
-              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              content: `Permission denied: path "${rawPath}" is outside allowed directories.`,
               isError: true,
             };
           }
-          const oldStr = input.old_string as string | undefined;
-          const newStr = input.new_string as string | undefined;
-          if (!oldStr) return { content: "patch failed: old_string is required", isError: true };
-          if (newStr === undefined) return { content: "patch failed: new_string is required", isError: true };
+          const oldStr = input.old_string as any;
+          const newStr = input.new_string as any;
+          if (typeof oldStr !== "string") return { content: `patch failed: old_string must be a string, got ${typeof oldStr}`, isError: true };
+          if (typeof newStr !== "string") return { content: `patch failed: new_string must be a string, got ${typeof newStr}`, isError: true };
 
           const fileContent = readFileSync(path, "utf8");
           const count = fileContent.split(oldStr).length - 1;
@@ -111,7 +126,7 @@ export const fileManagerTool: ToolProvider = {
 
           const patched = fileContent.replace(oldStr, newStr);
           writeAtomicSync(path, patched);
-          return { content: `Patched ${path} (${patched.length} bytes written)` };
+          return { content: `Patched ${rawPath} (${patched.length} bytes written)` };
         }
         default:
           return { content: `Unknown operation: ${op}`, isError: true };

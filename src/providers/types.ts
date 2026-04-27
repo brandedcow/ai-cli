@@ -32,6 +32,9 @@ export interface Provider {
     /** Fired after each intermediate assistant turn (one that ends in tool_use), before tools execute. */
     onAssistantTurn?: (thought: string, text: string) => void,
     signal?: AbortSignal,
+    cwd?: string,
+    configDir?: string,
+    tempDir?: string
   ): Promise<StreamResult>;
 }
 

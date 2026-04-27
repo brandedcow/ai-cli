@@ -84,7 +84,10 @@ export async function streamResponse(
     input: Record<string, unknown>
   ) => Promise<import("../providers/types.js").ToolConfirmAction>,
   onAssistantTurn?: (thought: string, text: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cwd?: string,
+  configDir?: string,
+  tempDir?: string
 ): Promise<import("../providers/types.js").StreamResult> {
   return getProvider(provider).stream(
     messages as Parameters<ReturnType<typeof getProvider>["stream"]>[0],
@@ -94,7 +97,10 @@ export async function streamResponse(
     onToolCall,
     onToolConfirm,
     onAssistantTurn,
-    signal
+    signal,
+    cwd,
+    configDir,
+    tempDir
   );
 }
 

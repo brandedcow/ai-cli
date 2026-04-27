@@ -5,11 +5,16 @@ import { homedir, tmpdir } from "os";
  * Check if a target path is inside the current working directory, 
  * the ~/.ai-cli configuration directory, or the OS temp directory.
  */
-export function isSafePath(targetPath: string): boolean {
-  const absolutePath = resolve(process.cwd(), targetPath);
-  const cwd = process.cwd();
-  const configDir = resolve(homedir(), ".ai-cli");
-  const tempDir = tmpdir();
+export function isSafePath(
+  targetPath: string, 
+  cwdOverride?: string, 
+  configDirOverride?: string, 
+  tempDirOverride?: string
+): boolean {
+  const cwd = cwdOverride || process.cwd();
+  const absolutePath = resolve(cwd, targetPath);
+  const configDir = configDirOverride || resolve(homedir(), ".ai-cli");
+  const tempDir = tempDirOverride || tmpdir();
 
   // Check if targetPath is inside CWD
   const isInsideCwd = !relative(cwd, absolutePath).startsWith("..");

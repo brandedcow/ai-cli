@@ -44,7 +44,10 @@ export async function runToolCalls(
     name: string,
     input: Record<string, unknown>
   ) => Promise<ToolConfirmAction>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cwd?: string,
+  configDir?: string,
+  tempDir?: string
 ): Promise<{
   results: Array<{ id: string; content: string; isError: boolean }>;
   userTexts: string[];
@@ -94,7 +97,7 @@ export async function runToolCalls(
       let content: string;
 
       if (action.action === "allow") {
-        const context = createToolContext(signal);
+        const context = createToolContext(signal, cwd, configDir, tempDir);
         try {
           const result = await registry.executeTool(name, context, input);
           ok = !result.isError;

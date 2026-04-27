@@ -5,8 +5,8 @@ import { platform } from "os";
 // sh — runs a shell command, throws on non-zero exit (callers set isError)
 // ---------------------------------------------------------------------------
 
-let sh_impl = (cmd: string, timeout = 15000): string => {
-  const out = execSync(cmd, { timeout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+let sh_impl = (cmd: string, timeout = 15000, cwd?: string): string => {
+  const out = execSync(cmd, { timeout, cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   return out.trim() || "(no output)";
 };
 
@@ -14,8 +14,8 @@ export function setSh(impl: typeof sh_impl) {
   sh_impl = impl;
 }
 
-export function sh(cmd: string, timeout = 15000): string {
-  return sh_impl(cmd, timeout);
+export function sh(cmd: string, timeout = 15000, cwd?: string): string {
+  return sh_impl(cmd, timeout, cwd);
 }
 
 // ---------------------------------------------------------------------------

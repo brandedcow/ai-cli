@@ -22,7 +22,10 @@ export class OllamaProvider implements Provider {
       input: Record<string, unknown>
     ) => Promise<ToolConfirmAction>,
     onAssistantTurn?: (thought: string, text: string) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    cwd?: string,
+    configDir?: string,
+    tempDir?: string
   ): Promise<StreamResult> {
     return runAgentLoop<OllamaMessage>(
       messages as unknown as OllamaMessage[],
@@ -57,7 +60,7 @@ export class OllamaProvider implements Provider {
         }
         return next;
       },
-      { onToken, onToolCall, onToolConfirm, onAssistantTurn, signal }
+      { onToken, onToolCall, onToolConfirm, onAssistantTurn, signal, cwd, configDir, tempDir }
     ) as Promise<StreamResult>;
   }
 }

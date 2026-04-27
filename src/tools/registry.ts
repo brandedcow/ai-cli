@@ -67,12 +67,21 @@ export class ToolRegistry {
 /**
  * Creates a standard execution context for tools.
  */
-export function createToolContext(signal?: AbortSignal): ToolContext {
+export function createToolContext(
+  signal?: AbortSignal, 
+  cwd?: string,
+  configDir?: string,
+  tempDir?: string
+): ToolContext {
+  const finalCwd = cwd || process.cwd();
+  const finalConfigDir = configDir || resolve(homedir(), ".ai-cli");
+  const finalTempDir = tempDir || tmpdir();
+
   return {
-    cwd: process.cwd(),
-    configDir: resolve(homedir(), ".ai-cli"),
-    tempDir: tmpdir(),
-    isSafePath: (path: string) => isSafePath(path),
+    cwd: finalCwd,
+    configDir: finalConfigDir,
+    tempDir: finalTempDir,
+    isSafePath: (path: string) => isSafePath(path, finalCwd, finalConfigDir, finalTempDir),
     signal,
   };
 }

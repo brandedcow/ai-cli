@@ -17,6 +17,9 @@ export interface RunLoopCallbacks {
   ) => Promise<ToolConfirmAction>;
   onAssistantTurn?: (thought: string, text: string) => void;
   signal?: AbortSignal;
+  cwd?: string;
+  configDir?: string;
+  tempDir?: string;
 }
 
 export async function runAgentLoop<TMsg, TState = any>(
@@ -69,7 +72,10 @@ export async function runAgentLoop<TMsg, TState = any>(
       toolCalls,
       callbacks.onToolCall,
       callbacks.onToolConfirm,
-      callbacks.signal
+      callbacks.signal,
+      callbacks.cwd,
+      callbacks.configDir,
+      callbacks.tempDir
     );
 
     if (callbacks.signal?.aborted || cancelRequested || discussMsg) {
