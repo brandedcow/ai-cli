@@ -27,7 +27,10 @@ interface ConfirmedCall {
  * Executions of approved tools run in parallel via Promise.all.
  * Caller is responsible for appending the results to their message history.
  * Returns tool results in the same order as `toolCalls`, plus placeholder
- * entries for any tools skipped after a "discuss" break.
+ * entries for any tools skipped after a "discuss" or "decline" break.
+ *
+ * Ordering invariant: Promise.all (Phase 2) is fully awaited before Phase 3
+ * assembles results, so parallel executions never race with placeholder writes.
  */
 export async function runToolCalls(
   toolCalls: PendingToolCall[],
@@ -51,6 +54,7 @@ export async function runToolCalls(
   const userTexts: string[] = [];
   let discussMsg: string | null = null;
   let discussIdx = -1;
+  let declineIdx = -1;
   let cancelRequested = false;
 
   // Phase 1: sequential confirmation
@@ -65,6 +69,7 @@ export async function runToolCalls(
     if (confirmed.action === "decline") {
       onToolCall?.(name, input, "[cancelled]", "denied");
       cancelRequested = true;
+      declineIdx = i;
       break;
     }
 
@@ -145,7 +150,23 @@ export async function runToolCalls(
     };
   }
 
-  // Filter out any nulls (tools skipped due to decline with no placeholders)
+  // Placeholders for tools skipped after a "decline" break
+  if (declineIdx !== -1) {
+    results[declineIdx] = {
+      id: toolCalls[declineIdx].id,
+      content: "[cancelled]",
+      isError: true,
+    };
+    for (let i = declineIdx + 1; i < toolCalls.length; i++) {
+      results[i] = {
+        id: toolCalls[i].id,
+        content: "[tool not executed — a prior tool was declined]",
+        isError: true,
+      };
+    }
+  }
+
+  // All slots should now be filled; filter as safety net against unexpected nulls
   const finalResults = results.filter(Boolean) as Array<{
     id: string;
     content: string;

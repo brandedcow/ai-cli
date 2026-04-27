@@ -1,4 +1,4 @@
-import { sh, getIsMac } from "../helpers.js";
+import { spawnSafe, getIsMac } from "../helpers.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
 
 export const logStreamerTool: ToolProvider = {
@@ -22,7 +22,7 @@ export const logStreamerTool: ToolProvider = {
   },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
-    const lines = typeof input.lines === "number" ? input.lines : 50;
+    const lineCount = typeof input.lines === "number" ? input.lines : 50;
     const pattern = input.pattern as string | undefined;
 
     let logPath = input.log_file as string;
@@ -32,21 +32,39 @@ export const logStreamerTool: ToolProvider = {
 
     try {
       switch (op) {
-        case "tail":
-          return { content: sh(`tail -n ${lines} "${logPath}"`) };
-        case "grep":
+        case "tail": {
+          const r = spawnSafe("tail", ["-n", String(lineCount), logPath]);
+          return { content: r.stdout || "(no output)", isError: r.exitCode !== 0 };
+        }
+        case "grep": {
           if (!pattern) return { content: "pattern required for grep", isError: true };
-          return { content: sh(`grep -i "${pattern}" "${logPath}" | tail -n ${lines}`) };
-        case "tail_grep":
+          // -F treats pattern as literal string (no shell metacharacter expansion)
+          const r = spawnSafe("grep", ["-i", "-F", pattern, logPath]);
+          // grep exits 1 for no matches — not an error
+          if (r.exitCode > 1) return { content: r.stderr || "grep error", isError: true };
+          const matched = r.stdout.split("\n").filter(Boolean).slice(-lineCount);
+          return { content: matched.join("\n") || "(no matches)" };
+        }
+        case "tail_grep": {
           if (!pattern) return { content: "pattern required for tail_grep", isError: true };
-          return { content: sh(`tail -n ${lines} "${logPath}" | grep -i "${pattern}"`) };
+          const tailResult = spawnSafe("tail", ["-n", String(lineCount), logPath]);
+          if (tailResult.exitCode !== 0) {
+            return { content: tailResult.stderr || "tail error", isError: true };
+          }
+          // Filter in JS — avoids piping pattern through grep shell
+          const lowerPattern = pattern.toLowerCase();
+          const filtered = tailResult.stdout
+            .split("\n")
+            .filter((line) => line.toLowerCase().includes(lowerPattern));
+          return { content: filtered.join("\n") || "(no matches)" };
+        }
         default:
           return { content: `Unknown operation: ${op}`, isError: true };
       }
     } catch (err) {
-      return { 
+      return {
         content: err instanceof Error ? err.message : String(err),
-        isError: true 
+        isError: true
       };
     }
   },

@@ -1,4 +1,8 @@
-import { sh } from "../helpers.js";
+import { unlinkSync } from "fs";
+import { join } from "path";
+import { tmpdir } from "os";
+import { writeAtomicSync } from "../../utils/fs.js";
+import { spawnSafe } from "../helpers.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
 
 export const cronManagerTool: ToolProvider = {
@@ -25,24 +29,66 @@ export const cronManagerTool: ToolProvider = {
 
     try {
       switch (op) {
-        case "list":
-          return { content: sh(`crontab -l 2>/dev/null || echo "(no crontab)"`) };
+        case "list": {
+          const r = spawnSafe("crontab", ["-l"]);
+          return { content: r.exitCode === 0 ? (r.stdout || "(no crontab)") : "(no crontab)" };
+        }
         case "add": {
-          if (!input.schedule || !input.command) return { content: "schedule and command required", isError: true };
-          const entry = `${input.schedule} ${input.command}`;
-          return { content: sh(`(crontab -l 2>/dev/null; echo "${entry}") | crontab -`) };
+          if (!input.schedule || !input.command) {
+            return { content: "schedule and command required", isError: true };
+          }
+          const entry = `${input.schedule as string} ${input.command as string}`;
+
+          // Read existing crontab (may be empty / not exist)
+          const listResult = spawnSafe("crontab", ["-l"]);
+          const existing = listResult.exitCode === 0 ? listResult.stdout : "";
+
+          // Append entry and reinstall via temp file (avoids shell injection)
+          const newContent = existing ? `${existing}\n${entry}\n` : `${entry}\n`;
+          const tmpFile = join(tmpdir(), `ai-cli-cron-${Date.now()}.txt`);
+          writeAtomicSync(tmpFile, newContent);
+          try {
+            const r = spawnSafe("crontab", [tmpFile]);
+            if (r.exitCode !== 0) {
+              return { content: r.stderr || "crontab install failed", isError: true };
+            }
+            return { content: `Added cron entry: ${entry}` };
+          } finally {
+            try { unlinkSync(tmpFile); } catch { /* ignore cleanup error */ }
+          }
         }
         case "remove": {
           if (!input.pattern) return { content: "pattern required", isError: true };
-          return { content: sh(`crontab -l 2>/dev/null | grep -v "${input.pattern}" | crontab -`) };
+          const pattern = input.pattern as string;
+
+          const listResult = spawnSafe("crontab", ["-l"]);
+          if (listResult.exitCode !== 0) return { content: "(no crontab)" };
+
+          // Filter matching lines in JS — no shell grep injection
+          const filtered = listResult.stdout
+            .split("\n")
+            .filter((line) => !line.includes(pattern))
+            .join("\n");
+
+          const tmpFile = join(tmpdir(), `ai-cli-cron-${Date.now()}.txt`);
+          writeAtomicSync(tmpFile, filtered ? `${filtered}\n` : "");
+          try {
+            const r = spawnSafe("crontab", [tmpFile]);
+            if (r.exitCode !== 0) {
+              return { content: r.stderr || "crontab install failed", isError: true };
+            }
+            return { content: `Removed cron entries matching: ${pattern}` };
+          } finally {
+            try { unlinkSync(tmpFile); } catch { /* ignore cleanup error */ }
+          }
         }
         default:
           return { content: `Unknown operation: ${op}`, isError: true };
       }
     } catch (err) {
-      return { 
+      return {
         content: err instanceof Error ? err.message : String(err),
-        isError: true 
+        isError: true
       };
     }
   },

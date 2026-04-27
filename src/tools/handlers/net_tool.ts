@@ -1,4 +1,4 @@
-import { sh, getIsMac } from "../helpers.js";
+import { sh, spawnSafe, getIsMac } from "../helpers.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
 
 export const netTool: ToolProvider = {
@@ -31,17 +31,24 @@ export const netTool: ToolProvider = {
         case "ip":
           return { content: sh(getIsMac() ? `ifconfig` : `ip addr show`) };
         case "curl": {
-          if (!input.url) return { content: "url required for curl", isError: true };
-          const args = (input.curl_args as string) ?? "";
-          return { content: sh(`curl -s ${args} "${input.url}"`, 30000) };
+          const url = input.url as string | undefined;
+          if (!url) return { content: "url required for curl", isError: true };
+          // Split curl_args on whitespace — no shell, so no injection risk
+          const extraArgs = input.curl_args
+            ? (input.curl_args as string).split(/\s+/).filter(Boolean)
+            : [];
+          // "--" separates flags from the URL, preventing URL-as-flag injection
+          const r = spawnSafe("curl", ["-s", ...extraArgs, "--", url], { timeout: 30000 });
+          const content = [r.stdout, r.stderr].filter(Boolean).join("\n") || "(no output)";
+          return { content, isError: r.exitCode !== 0 };
         }
         default:
           return { content: `Unknown operation: ${op}`, isError: true };
       }
     } catch (err) {
-      return { 
+      return {
         content: err instanceof Error ? err.message : String(err),
-        isError: true 
+        isError: true
       };
     }
   },

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { registry, createToolContext, setSh, setIsMac } from "../../tools/index.js";
+import { registry, createToolContext, setSh, setIsMac, ToolValidationError } from "../../tools/index.js";
+import type { ToolProvider } from "../../tools/index.js";
 
 const exec = async (name: string, input: any) => {
   const context = createToolContext();
@@ -39,5 +40,41 @@ describe("executeTool — dispatcher", () => {
     const { ok, result } = await exec("file_manager", { operation: "read", path: 123 as any });
     expect(ok).toBe(false);
     expect(result).toBeDefined();
+  });
+
+  it("converts ToolValidationError from handler to ok:false without rethrowing", async () => {
+    const validationTool: ToolProvider = {
+      definition: {
+        name: "validation_test_tool",
+        description: "test",
+        input_schema: { type: "object", properties: {} },
+      },
+      execute: async () => { throw new ToolValidationError("test validation failed"); },
+    };
+    registry.register(validationTool);
+    try {
+      const { ok, result } = await exec("validation_test_tool", {});
+      expect(ok).toBe(false);
+      expect(result).toBe("test validation failed");
+    } finally {
+      registry.unregister("validation_test_tool");
+    }
+  });
+
+  it("rethrows non-ToolValidationError from handler", async () => {
+    const errorTool: ToolProvider = {
+      definition: {
+        name: "error_test_tool",
+        description: "test",
+        input_schema: { type: "object", properties: {} },
+      },
+      execute: async () => { throw new TypeError("unexpected"); },
+    };
+    registry.register(errorTool);
+    try {
+      await expect(exec("error_test_tool", {})).rejects.toThrow(TypeError);
+    } finally {
+      registry.unregister("error_test_tool");
+    }
   });
 });

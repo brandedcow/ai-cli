@@ -3,6 +3,7 @@ import { registry } from "./registry.js";
 export * from "./types.js";
 export * from "./helpers.js";
 export * from "./registry.js";
+export { ToolValidationError } from "./utils/validate.js";
 
 export function getToolsDisplay(): string {
   return registry.getAllDefinitions().map((t) => {

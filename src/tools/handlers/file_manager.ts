@@ -29,13 +29,20 @@ export const fileManagerTool: ToolProvider = {
 
     try {
       switch (op) {
-        case "read":
+        case "read": {
+          if (!context.isSafePath(path)) {
+            return {
+              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              isError: true,
+            };
+          }
           return { content: readFileSync(path, "utf8") };
+        }
         case "write": {
           if (!context.isSafePath(path)) {
-            return { 
+            return {
               content: `Permission denied: path "${path}" is outside allowed directories.`,
-              isError: true 
+              isError: true
             };
           }
           const content = (input.content as string) ?? "";
@@ -44,15 +51,21 @@ export const fileManagerTool: ToolProvider = {
         }
         case "delete": {
           if (!context.isSafePath(path)) {
-            return { 
+            return {
               content: `Permission denied: path "${path}" is outside allowed directories.`,
-              isError: true 
+              isError: true
             };
           }
           unlinkSync(path);
           return { content: `Deleted ${path}` };
         }
         case "list": {
+          if (!context.isSafePath(path)) {
+            return {
+              content: `Permission denied: path "${path}" is outside allowed directories.`,
+              isError: true,
+            };
+          }
           const entries = readdirSync(path, { withFileTypes: true });
           const content = entries.map((e) => `${e.isDirectory() ? "d" : "-"} ${e.name}`).join("\n") || "(empty)";
           return { content };
@@ -60,9 +73,9 @@ export const fileManagerTool: ToolProvider = {
         case "move": {
           const dest = input.destination as string;
           if (!context.isSafePath(path) || !context.isSafePath(dest)) {
-            return { 
+            return {
               content: "Permission denied: path or destination is outside allowed directories.",
-              isError: true 
+              isError: true
             };
           }
           renameSync(path, dest);
@@ -71,9 +84,9 @@ export const fileManagerTool: ToolProvider = {
         case "copy": {
           const dest = input.destination as string;
           if (!context.isSafePath(path) || !context.isSafePath(dest)) {
-            return { 
+            return {
               content: "Permission denied: path or destination is outside allowed directories.",
-              isError: true 
+              isError: true
             };
           }
           cpSync(path, dest, { recursive: true });
@@ -104,9 +117,9 @@ export const fileManagerTool: ToolProvider = {
           return { content: `Unknown operation: ${op}`, isError: true };
       }
     } catch (err) {
-      return { 
+      return {
         content: err instanceof Error ? err.message : String(err),
-        isError: true 
+        isError: true
       };
     }
   },

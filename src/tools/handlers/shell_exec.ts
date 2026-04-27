@@ -21,10 +21,14 @@ export const shellExecTool: ToolProvider = {
       const result = sh(cmd, timeout);
       return { content: result };
     } catch (err) {
-      return { 
-        content: err instanceof Error ? err.message : String(err),
-        isError: true 
-      };
+      // execSync attaches stderr/stdout to the error; surface them for the LLM
+      const e = err as { stderr?: Buffer | string; stdout?: Buffer | string; message?: string };
+      const stderr = typeof e.stderr === "string" ? e.stderr.trim() : e.stderr?.toString().trim();
+      const stdout = typeof e.stdout === "string" ? e.stdout.trim() : e.stdout?.toString().trim();
+      const content =
+        [stderr, stdout].filter(Boolean).join("\n") ||
+        (err instanceof Error ? err.message : String(err));
+      return { content, isError: true };
     }
   },
 };

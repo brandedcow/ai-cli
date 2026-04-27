@@ -1,6 +1,9 @@
 import { statSync } from "fs";
-import { sh } from "../helpers.js";
+import { sh, spawnSafe } from "../helpers.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
+
+const PERMS_RE = /^([0-7]{3,4}|[ugoa]*[+\-=][rwxstXugo]+)$/;
+const OWNER_RE = /^[\w.-]+(:([\w.-]+))?$/;
 
 export const permAdminTool: ToolProvider = {
   definition: {
@@ -31,12 +34,26 @@ export const permAdminTool: ToolProvider = {
         case "sudo_check":
           return { content: sh(`sudo -n true 2>&1 && echo "sudo: available" || echo "sudo: requires password or not allowed"`) };
         case "chmod": {
-          if (!input.path || !input.permissions) return { content: "path and permissions required", isError: true };
-          return { content: sh(`chmod ${input.permissions} "${input.path}"`) };
+          if (!input.path || !input.permissions) {
+            return { content: "path and permissions required", isError: true };
+          }
+          const perms = input.permissions as string;
+          if (!PERMS_RE.test(perms)) {
+            return { content: `Invalid permissions format: "${perms}"`, isError: true };
+          }
+          const r = spawnSafe("chmod", [perms, input.path as string]);
+          return { content: r.stdout || `chmod ${perms} applied`, isError: r.exitCode !== 0 };
         }
         case "chown": {
-          if (!input.path || !input.owner) return { content: "path and owner required", isError: true };
-          return { content: sh(`chown ${input.owner} "${input.path}"`) };
+          if (!input.path || !input.owner) {
+            return { content: "path and owner required", isError: true };
+          }
+          const owner = input.owner as string;
+          if (!OWNER_RE.test(owner)) {
+            return { content: `Invalid owner format: "${owner}"`, isError: true };
+          }
+          const r = spawnSafe("chown", [owner, input.path as string]);
+          return { content: r.stdout || `chown ${owner} applied`, isError: r.exitCode !== 0 };
         }
         case "stat": {
           if (!input.path) return { content: "path required", isError: true };
@@ -47,9 +64,9 @@ export const permAdminTool: ToolProvider = {
           return { content: `Unknown operation: ${op}`, isError: true };
       }
     } catch (err) {
-      return { 
+      return {
         content: err instanceof Error ? err.message : String(err),
-        isError: true 
+        isError: true
       };
     }
   },

@@ -2,6 +2,7 @@ import { resolve } from "path";
 import { homedir, tmpdir } from "os";
 import { isSafePath } from "../utils/paths.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "./types.js";
+import { ToolValidationError } from "./utils/validate.js";
 import * as handlers from "./handlers/index.js";
 
 export class ToolRegistry {
@@ -16,8 +17,15 @@ export class ToolRegistry {
     });
   }
 
-  private isToolProvider(obj: any): obj is ToolProvider {
-    return obj && typeof obj.definition === "object" && typeof obj.execute === "function";
+  private isToolProvider(obj: unknown): obj is ToolProvider {
+    return (
+      obj !== null &&
+      typeof obj === "object" &&
+      "definition" in obj &&
+      typeof (obj as Record<string, unknown>).definition === "object" &&
+      "execute" in obj &&
+      typeof (obj as Record<string, unknown>).execute === "function"
+    );
   }
 
   register(provider: ToolProvider): void {
@@ -45,7 +53,14 @@ export class ToolRegistry {
     if (!provider) {
       return { content: `Unknown tool: ${name}`, isError: true };
     }
-    return provider.execute(context, input);
+    try {
+      return await provider.execute(context, input);
+    } catch (err) {
+      if (err instanceof ToolValidationError) {
+        return { content: err.message, isError: true };
+      }
+      throw err;
+    }
   }
 }
 

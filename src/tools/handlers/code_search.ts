@@ -51,7 +51,13 @@ export const codeSearchTool: ToolProvider = {
       cmd = `grep ${flags} '${pattern}' '${searchPath}'`;
     }
 
-    const raw = sh(cmd);
+    let raw: string;
+    try {
+      raw = sh(cmd);
+    } catch {
+      // grep/rg exit non-zero when no matches found
+      return { content: "No matches found" };
+    }
     if (!raw || raw === "(no output)") return { content: "No matches found" };
 
     const lines = raw.split("\n");

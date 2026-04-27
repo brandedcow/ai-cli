@@ -2,16 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { registry, createToolContext, setSh, setIsMac } from "../../tools/index.js";
 import { execSync } from "child_process";
 
+// Simulates the real sh impl (throws on non-zero) for coverage purposes
 const real_sh = (cmd: string, timeout = 15000): string => {
-  try {
-    const out = execSync(cmd, { timeout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-    return out.trim() || "(no output)";
-  } catch (err: unknown) {
-    const e = err as { stderr?: Buffer; stdout?: Buffer; message?: string };
-    const stderr = e.stderr?.toString().trim();
-    const stdout = e.stdout?.toString().trim();
-    return [stderr, stdout].filter(Boolean).join("\n") || e.message || String(err);
-  }
+  const out = execSync(cmd, { timeout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+  return out.trim() || "(no output)";
 };
 
 const exec = async (name: string, input: any) => {
@@ -36,18 +30,37 @@ describe("shell_exec", () => {
     expect(result).toBe("MOCK OUT: echo hello");
   });
 
-  it("returns error on failure", async () => {
+  it("returns error when sh throws (non-zero exit)", async () => {
     setSh(() => { throw new Error("spawn error"); });
     const { ok, result } = await exec("shell_exec", { command: "fail" });
     expect(ok).toBe(false);
     expect(result).toBe("spawn error");
   });
+
+  it("extracts stderr from execSync error", async () => {
+    setSh(() => {
+      const err = new Error("Command failed") as any;
+      err.stderr = Buffer.from("error: something went wrong");
+      err.stdout = Buffer.from("");
+      throw err;
+    });
+    const { ok, result } = await exec("shell_exec", { command: "bad-cmd" });
+    expect(ok).toBe(false);
+    expect(result).toContain("error: something went wrong");
+  });
 });
 
 describe("real sh helper coverage", () => {
-  it("covers real sh impl", async () => {
+  it("covers real sh impl success path", async () => {
     setSh(real_sh);
-    await exec("shell_exec", { command: "echo real" });
-    await exec("shell_exec", { command: "ls /nonexistent_xyz" });
+    const { ok, result } = await exec("shell_exec", { command: "echo real" });
+    expect(ok).toBe(true);
+    expect(result).toBe("real");
+  });
+
+  it("covers real sh impl failure path", async () => {
+    setSh(real_sh);
+    const { ok } = await exec("shell_exec", { command: "ls /nonexistent_xyz_abc" });
+    expect(ok).toBe(false);
   });
 });
