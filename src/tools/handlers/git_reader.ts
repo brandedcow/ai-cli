@@ -1,5 +1,5 @@
 import { spawnSync } from "child_process";
-import { ToolProvider, ToolResult } from "../types.js";
+import { ToolProvider, ToolInput, ToolResult } from "../types.js";
 
 export const gitReaderTool: ToolProvider = {
   definition: {
@@ -20,6 +20,9 @@ export const gitReaderTool: ToolProvider = {
       },
       required: ["operation"],
     },
+  },
+  label(input: ToolInput): string {
+    return `git ${input.operation}${input.args ? " " + input.args : ""}`;
   },
   async execute(context, input): Promise<ToolResult> {
     const operation = input.operation as string;

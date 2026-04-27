@@ -33,21 +33,33 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 | `skills.ts` | Markdown skill prompts in `~/.ai-cli/skills/` — injected into system prompt |
 | `resource_manager.ts` | Generic `ResourceManager<T>` base class for file-backed resources (personas, skills) — handles CRUD, YAML frontmatter parsing, atomic writes |
 | `commands.ts` | Slash command definitions (`/help`, `/clear`, `/model`, `/persona`, `/skill`, `/context`, `/tools`, `/exit`) |
+| `runner.ts` | `runAgentLoop<TMsg, TState>()` — generic agentic loop shared by all providers; iterates `singleTurn` → `addAssistantTurn` → tool execution → `addToolResults` until no tool calls remain or `MAX_LOOP_ITERATIONS` (32) is hit |
 
 ### Providers (`src/providers/`)
 
 `getProvider(name)` in `index.ts` returns Anthropic or Ollama, both implementing the `Provider` interface (`stream()` method). Providers handle their own agentic loops — text/thinking/tool_use blocks, `onToolConfirm` callback, and `onToken` streaming callback. Ollama uses a local HTTP client (`ollama/api.ts`).
 
+To add a provider: implement `Provider` and call `registerProvider(name, instance)` from `src/providers/index.ts`.
+
 ### Tools (`src/tools/`)
 
 Ten built-in tools in `handlers/`: `shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`, `svc_control`, `pkg_manager`, `perm_admin`, `cron_manager`, `log_streamer`. Definitions live as JSON Schema alongside each handler; `registry.ts` maps names to executors.
+
+To add a tool: export a `ToolProvider` from a new handler file, then re-export it from `handlers/index.ts`. The registry auto-discovers via `isToolProvider()`.
+
+```typescript
+export const myTool: ToolProvider = {
+  definition: { name, description, input_schema },
+  execute: async (context: ToolContext, input: ToolInput): Promise<ToolResult> => { ... }
+};
+```
 
 Key safety rules:
 - `isSafePath()` in `utils/paths.ts` — allows writes only to cwd, `~/.ai-cli/`, or OS temp dir
 - Shell timeout defaults to 15s (`execute.ts`)
 - File writes use `writeAtomicSync()` from `utils/fs.ts`
 
-`runner.ts` owns the confirm→execute→result loop. Users can `allow`, decline, or `discuss` each tool call before execution.
+`src/tools/runner.ts` owns the confirm→execute→result loop. Users can `allow`, decline, or `discuss` each tool call before execution.
 
 ### UI (`src/ui/`)
 
@@ -67,6 +79,10 @@ Key hooks in `hooks/`:
 
 `AppEvent` union (user/thinking/assistant/tool_call/confirmation/context_trim) lives in `src/types/events.ts`. `AppMode` (`"normal" | "plan" | "auto"`) and `AppProps` live in `src/ui/types.ts`.
 
+Modes:
+- **plan**: `ContextManager.setPlanMode(true)` disables file-write tools; last assistant response auto-saves to `.ai-cli/plans/`
+- **auto**: `useToolCoordinator` auto-accepts safe tool calls without prompting the user
+
 ### Data Flow
 
 User input → `App.tsx` → provider `stream()` → text/thinking/tool_use events → `onToolConfirm` callback → user confirmation dialog → `registry.executeTool()` → result fed back to provider → loop continues until done.
@@ -76,6 +92,18 @@ User input → `App.tsx` → provider `stream()` → text/thinking/tool_use even
 - `paths.ts` — `isSafePath()` for write-path validation
 - `fs.ts` — `writeAtomicSync()` for crash-safe file writes
 - `files.ts` — `scanFiles(cwd)` walks the directory tree (skips `node_modules`, `.git`, binaries, files >100 KB) and returns `FileEntry[]`; `inferLanguage(filePath)` maps extension → language string for syntax highlighting
+
+### Skills & Personas
+
+Both load from two locations: global (`~/.ai-cli/<type>/`) and local (`./.ai-cli/<type>/`). Local shadows global on name conflict. `listSkillsWithSource()` returns a source tag per entry. Both types use markdown files with YAML frontmatter parsed by `ResourceManager`.
+
+### Testing
+
+Tests live in `src/__tests__/` mirroring the source tree, plus `integration/` for end-to-end scenarios.
+
+- **UI tests**: Use `ink-testing-library` — `render(<Component />)`, `stdin.write(key)`, `lastFrame()` for snapshot, `waitForFrame(fn)` to poll for a condition
+- **Core/provider mocking**: `vi.mock('../../core/chat.js')` then `vi.mocked(fn)` to cast for assertions
+- **Integration tests**: `SimulatorProvider` (`src/__tests__/helpers/SimulatorProvider.ts`) takes a script of static responses or logic functions, implements `Provider`, and delegates to `runAgentLoop` — use it via `registerProvider` for end-to-end tool chaining tests
 
 ## Environment
 

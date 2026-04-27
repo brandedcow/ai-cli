@@ -24,6 +24,12 @@ export const cronManagerTool: ToolProvider = {
       required: ["operation"],
     },
   },
+  label(input: ToolInput): string {
+    const op = String(input.operation ?? "");
+    if (op === "add") return `cron add ${input.schedule ?? ""} ${input.command ?? ""}`.trim();
+    if (op === "remove") return `cron remove ${input.pattern ?? ""}`.trim();
+    return "cron list";
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
 

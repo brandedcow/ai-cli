@@ -1,5 +1,5 @@
 import { execSync } from "child_process";
-import { sh } from "../helpers.js";
+import { spawnSafe } from "../helpers.js";
 import type { ToolProvider, ToolContext, ToolInput, ToolResult } from "../types.js";
 
 function hasRg(): boolean {
@@ -27,6 +27,11 @@ export const codeSearchTool: ToolProvider = {
       required: ["pattern"],
     },
   },
+  label(input: ToolInput): string {
+    const glob = input.file_glob ? ` ${input.file_glob}` : "";
+    const path = input.path ? ` in ${input.path}` : "";
+    return `search '${input.pattern}'${glob}${path}`;
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const pattern = input.pattern as string;
     const searchPath = (input.path as string | undefined) ?? context.cwd;
@@ -34,31 +39,32 @@ export const codeSearchTool: ToolProvider = {
     const caseSensitive = input.case_sensitive as boolean | undefined;
     const maxResults = (input.max_results as number | undefined) ?? 50;
 
-    let cmd: string;
+    let raw: string;
     if (hasRg()) {
-      const flags = [
+      const args = [
         "--line-number",
         caseSensitive ? "--case-sensitive" : "--ignore-case",
-        glob ? `--glob '${glob}'` : "",
-      ].filter(Boolean).join(" ");
-      cmd = `rg ${flags} '${pattern}' '${searchPath}'`;
+        ...(glob ? ["--glob", glob] : []),
+        pattern,
+        searchPath,
+      ];
+      const r = spawnSafe("rg", args);
+      if (r.exitCode === 1) return { content: "No matches found" };
+      if (r.exitCode > 1) return { content: r.stderr || "rg error", isError: true };
+      raw = r.stdout;
     } else {
-      const flags = [
+      const args = [
         "-r", "-n",
-        caseSensitive ? "" : "-i",
-        glob ? `--include='${glob}'` : "",
-      ].filter(Boolean).join(" ");
-      cmd = `grep ${flags} '${pattern}' '${searchPath}'`;
+        ...(caseSensitive ? [] : ["-i"]),
+        ...(glob ? [`--include=${glob}`] : []),
+        pattern,
+        searchPath,
+      ];
+      const r = spawnSafe("grep", args);
+      if (r.exitCode > 1) return { content: r.stderr || "grep error", isError: true };
+      if (r.exitCode === 1) return { content: "No matches found" };
+      raw = r.stdout;
     }
-
-    let raw: string;
-    try {
-      raw = sh(cmd);
-    } catch {
-      // grep/rg exit non-zero when no matches found
-      return { content: "No matches found" };
-    }
-    if (!raw || raw === "(no output)") return { content: "No matches found" };
 
     const lines = raw.split("\n");
     const trimmed = lines.slice(0, maxResults).join("\n");

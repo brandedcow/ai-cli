@@ -24,6 +24,12 @@ export const fileManagerTool: ToolProvider = {
       required: ["operation", "path"],
     },
   },
+  label(input: ToolInput): string {
+    const op = String(input.operation ?? "");
+    const path = String(input.path ?? "");
+    const dest = input.destination ? " → " + String(input.destination) : "";
+    return `${op} ${path}${dest}`.trim();
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
     const rawPath = input.path as any;

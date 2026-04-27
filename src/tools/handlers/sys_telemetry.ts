@@ -17,6 +17,9 @@ export const sysTelemetryTool: ToolProvider = {
       required: ["metric"],
     },
   },
+  label(input: ToolInput): string {
+    return String(input.metric ?? "telemetry");
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const metric = input.metric as string;
     const parts: string[] = [];

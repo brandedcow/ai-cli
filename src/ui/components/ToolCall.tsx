@@ -1,5 +1,5 @@
 import { Box, Text } from "ink";
-import { type ToolStatus } from "../../tools/index.js";
+import { type ToolStatus, getToolLabel } from "../../tools/index.js";
 
 export type ToolCallRecord = {
   name: string;
@@ -14,42 +14,7 @@ function truncate(str: string, max: number): string {
 }
 
 export function getCommandLabel(name: string, input: Record<string, unknown>): string {
-  let label = "";
-  switch (name) {
-    case "shell_exec":
-      label = String(input.command ?? "");
-      break;
-    case "file_manager":
-      label = `${input.operation} ${input.path}${input.destination ? " → " + input.destination : ""}`;
-      break;
-    case "proc_monitor":
-      label = `${input.action ?? "list"}${input.pid ? " pid=" + input.pid : ""}`;
-      break;
-    case "net_tool":
-      label = `${input.operation} ${input.target ?? ""}`.trim();
-      break;
-    case "svc_control":
-      label = `${input.action} ${input.service ?? ""}`.trim();
-      break;
-    case "pkg_manager":
-      label = `${input.action} ${input.packages ?? ""}`.trim();
-      break;
-    case "perm_admin":
-      label = `${input.action} ${input.path ?? ""}`.trim();
-      break;
-    case "cron_manager":
-      label = `${input.action}${input.job_id ? " " + input.job_id : ""}`;
-      break;
-    case "log_streamer":
-      label = `${input.source ?? ""}${input.lines ? " -n " + input.lines : ""}`;
-      break;
-    case "sys_telemetry":
-      label = String(input.metric ?? name);
-      break;
-    default:
-      label = JSON.stringify(input);
-  }
-  return truncate(label, 100);
+  return truncate(getToolLabel(name, input), 100);
 }
 
 export function ToolCall({ record }: { record: ToolCallRecord }) {

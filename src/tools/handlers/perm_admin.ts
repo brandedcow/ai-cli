@@ -24,6 +24,10 @@ export const permAdminTool: ToolProvider = {
       required: ["operation"],
     },
   },
+  label(input: ToolInput): string {
+    const op = String(input.operation ?? "");
+    return input.path ? `${op} ${input.path}` : op;
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
 

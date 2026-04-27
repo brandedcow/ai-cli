@@ -20,6 +20,12 @@ export const logStreamerTool: ToolProvider = {
       required: ["operation", "log_file"],
     },
   },
+  label(input: ToolInput): string {
+    const op = String(input.operation ?? "tail");
+    const file = String(input.log_file ?? "");
+    const pat = input.pattern ? ` '${input.pattern}'` : "";
+    return `${op} ${file}${pat}`.trim();
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
     const lineCount = typeof input.lines === "number" ? input.lines : 50;

@@ -74,6 +74,10 @@ export const pkgManagerTool: ToolProvider = {
       required: ["operation"],
     },
   },
+  label(input: ToolInput): string {
+    const op = String(input.operation ?? "");
+    return input.package ? `${op} ${input.package}` : op;
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
     const pkg = input.package as string | undefined;

@@ -25,6 +25,13 @@ export const procMonitorTool: ToolProvider = {
       required: ["operation"],
     },
   },
+  label(input: ToolInput): string {
+    const op = String(input.operation ?? "list");
+    const parts: string[] = [op];
+    if (input.pid) parts.push(`pid=${input.pid}`);
+    if (input.name) parts.push(String(input.name));
+    return parts.join(" ");
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
 

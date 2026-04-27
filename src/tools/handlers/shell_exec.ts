@@ -14,6 +14,9 @@ export const shellExecTool: ToolProvider = {
       required: ["command"],
     },
   },
+  label(input: ToolInput): string {
+    return String(input.command ?? "");
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const cmd = input.command as string;
     const rawTimeout = input.timeout_ms;

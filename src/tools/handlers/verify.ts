@@ -36,6 +36,10 @@ export const verifyTool: ToolProvider = {
       },
     },
   },
+  label(input: ToolInput): string {
+    const cmds = input.commands as string[] | undefined;
+    return cmds?.length ? `verify: ${cmds.join(", ")}` : "verify";
+  },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const commands =
       (input.commands as string[] | undefined)?.length

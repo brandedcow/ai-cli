@@ -1,9 +1,19 @@
 import { registry } from "./registry.js";
+import type { ToolInput } from "./types.js";
 
 export * from "./types.js";
 export * from "./helpers.js";
 export * from "./registry.js";
 export { ToolValidationError } from "./utils/validate.js";
+
+export function getToolLabel(name: string, input: ToolInput): string {
+  const provider = registry.getTool(name);
+  if (provider?.label) return provider.label(input);
+  const entries = Object.entries(input)
+    .map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)
+    .join(" ");
+  return entries ? `${name}: ${entries}` : name;
+}
 
 export function getToolsDisplay(): string {
   return registry.getAllDefinitions().map((t) => {

@@ -33,4 +33,5 @@ export interface ToolContext {
 export interface ToolProvider {
   definition: Tool;
   execute: (context: ToolContext, input: ToolInput) => Promise<ToolResult>;
+  label?: (input: ToolInput) => string;
 }
