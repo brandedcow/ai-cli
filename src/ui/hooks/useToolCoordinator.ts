@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import type { ToolConfirmAction } from "../../providers/types.js";
 import type { AppEvent, AppEventWithoutId } from "../../types/events.js";
 import type { AppMode } from "../types.js";
@@ -8,6 +8,39 @@ export interface ToolCoordinator {
   onToolConfirm: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>;
   handleConfirm: (result: ToolConfirmAction, pushEvent: (event: AppEventWithoutId) => void) => void;
   cancelPending: () => void;
+}
+
+const PLAN_ALLOWED_TOOLS = new Set([
+  "file_manager",
+  "code_search",
+  "git_reader",
+  "proc_monitor",
+  "sys_telemetry",
+  "log_streamer",
+  "net_tool",
+]);
+const PLAN_BLOCKED_FILE_OPS = new Set(["write", "delete", "move", "copy", "patch"]);
+const AUTO_BLOCKED_TOOLS = new Set(["shell_exec", "verify", "svc_control", "pkg_manager", "perm_admin", "cron_manager"]);
+const AUTO_BLOCKED_FILE_OPS = PLAN_BLOCKED_FILE_OPS;
+
+export function getPlanDecision(name: string, input: Record<string, unknown>): ToolConfirmAction {
+  if (!PLAN_ALLOWED_TOOLS.has(name)) {
+    return { action: "block", message: `[${name} not available in plan mode]` };
+  }
+  if (name === "file_manager" && PLAN_BLOCKED_FILE_OPS.has(input.operation as string)) {
+    return { action: "block", message: `[file_manager ${input.operation} not available in plan mode]` };
+  }
+  return { action: "allow" };
+}
+
+export function getAutoDecision(name: string, input: Record<string, unknown>): ToolConfirmAction {
+  if (AUTO_BLOCKED_TOOLS.has(name)) {
+    return { action: "block", message: `[${name} not available in auto mode]` };
+  }
+  if (name === "file_manager" && AUTO_BLOCKED_FILE_OPS.has(input.operation as string)) {
+    return { action: "block", message: `[file_manager ${input.operation} not available in auto mode]` };
+  }
+  return { action: "allow" };
 }
 
 export function useToolCoordinator(mode: AppMode = "normal"): ToolCoordinator {
@@ -22,11 +55,16 @@ export function useToolCoordinator(mode: AppMode = "normal"): ToolCoordinator {
   const onToolConfirm = useCallback(
     (name: string, input: Record<string, unknown>): Promise<ToolConfirmAction> => {
       if (mode === "plan") {
-        return Promise.resolve({ action: "block", message: "[tool not available in plan mode]" });
+        return Promise.resolve(getPlanDecision(name, input));
       }
       if (mode === "auto") {
-        return Promise.resolve({ action: "allow" });
+        const decision = getAutoDecision(name, input);
+        if (decision.action === "allow") {
+          return Promise.resolve(decision);
+        }
+        // Fall back to manual confirmation if auto mode blocks the tool
       }
+
       return new Promise((resolve) => {
         confirmResolveRef.current = resolve;
         pendingConfirmRef.current = { name, input };
@@ -56,6 +94,19 @@ export function useToolCoordinator(mode: AppMode = "normal"): ToolCoordinator {
     []
   );
 
+  useEffect(() => {
+    if (mode === "auto" && confirmResolveRef.current && pendingConfirmRef.current) {
+      const { name, input } = pendingConfirmRef.current;
+      const decision = getAutoDecision(name, input);
+      if (decision.action === "allow") {
+        setPendingConfirm(null);
+        confirmResolveRef.current(decision);
+        confirmResolveRef.current = null;
+        pendingConfirmRef.current = null;
+      }
+    }
+  }, [mode]);
+
   const cancelPending = useCallback(() => {
     confirmResolveRef.current?.({ action: "decline" });
     confirmResolveRef.current = null;
@@ -63,10 +114,13 @@ export function useToolCoordinator(mode: AppMode = "normal"): ToolCoordinator {
     setPendingConfirm(null);
   }, []);
 
-  return useMemo(() => ({
-    pendingConfirm,
-    onToolConfirm,
-    handleConfirm,
-    cancelPending,
-  }), [pendingConfirm, onToolConfirm, handleConfirm, cancelPending]);
+  return useMemo(
+    () => ({
+      pendingConfirm,
+      onToolConfirm,
+      handleConfirm,
+      cancelPending,
+    }),
+    [pendingConfirm, onToolConfirm, handleConfirm, cancelPending]
+  );
 }

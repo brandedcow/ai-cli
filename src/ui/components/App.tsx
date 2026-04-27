@@ -22,6 +22,7 @@ import { ALL_COMMANDS } from "../../core/commands.js";
 import { listPersonas, loadPersona } from "../../core/chat.js";
 import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { inferLanguage } from "../../utils/files.js";
+import { savePlanToFile } from "../../utils/plans.js";
 import { execute as executeCommand } from "../commands/registry.js";
 import type { AppProps, AppMode } from "../types.js";
 
@@ -40,6 +41,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
   const [inputValue, setInputValue] = useState("");
   const [tabResetKey, setTabResetKey] = useState(0);
   const contextManagerRef = useRef(contextManager);
+  const lastSavedEventIdRef = useRef<string | null>(null);
 
   const [contextUsage, setContextUsage] = useState<ContextUsage>(() =>
     contextManager.getUsage([])
@@ -61,6 +63,25 @@ export function App({ model, provider, persona: initialPersona, contextManager }
     setContextUsage(contextManagerRef.current.getUsage(chat.llmMessages));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
+
+  // Plan saving logic
+  useEffect(() => {
+    if (!chat.isLoading && mode === "plan") {
+      let lastAssistant: any = null;
+      for (let i = chat.events.length - 1; i >= 0; i--) {
+        if (chat.events[i].type === "assistant") {
+          lastAssistant = chat.events[i];
+          break;
+        }
+      }
+
+      if (lastAssistant && lastAssistant.id !== lastSavedEventIdRef.current) {
+        lastSavedEventIdRef.current = lastAssistant.id;
+        const path = savePlanToFile(lastAssistant.text);
+        chat.pushEvent({ type: "plan_saved", path });
+      }
+    }
+  }, [chat.isLoading, mode, chat.events, chat.pushEvent]);
 
   const slashMenu = useSlashMenu(inputValue, skill.skillCommands);
   const fileMenu = useFileMenu(inputValue);
@@ -115,6 +136,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
         contextManager: contextManagerRef.current,
         setContextUsage,
         setClearCount,
+        setMode,
         chat,
         persona,
         skill,
@@ -124,7 +146,7 @@ export function App({ model, provider, persona: initialPersona, contextManager }
       };
       executeCommand(commandName, ctx, args);
     },
-    [exit, model, provider, chat, persona, skill, tools, contextMenu, skillsPanel, setContextUsage], // eslint-disable-line react-hooks/exhaustive-deps
+    [exit, model, provider, chat, persona, skill, tools, contextMenu, skillsPanel, setContextUsage, setMode], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSubmit = useCallback(

@@ -10,3 +10,4 @@ export * from "./cron_manager.js";
 export * from "./log_streamer.js";
 export * from "./code_search.js";
 export * from "./verify.js";
+export * from "./git_reader.js";

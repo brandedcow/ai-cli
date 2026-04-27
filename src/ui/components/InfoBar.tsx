@@ -57,7 +57,7 @@ export function InfoBar({ model, persona, usage, mode }: InfoBarProps) {
       {mode === "auto" && (
         <>
           <Text color="gray"> │ </Text>
-          <Text color="green">auto</Text>
+          <Text color="red">auto</Text>
         </>
       )}
     </Box>

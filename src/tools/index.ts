@@ -8,9 +8,10 @@ export { ToolValidationError } from "./utils/validate.js";
 export function getToolsDisplay(): string {
   return registry.getAllDefinitions().map((t) => {
     const schema = t.input_schema as {
+      type: string;
       properties?: Record<string, { enum?: string[] }>;
     };
-    const ops = schema.properties?.["operation"]?.enum;
+    const ops = schema?.properties?.["operation"]?.enum;
     const nameLine = ops ? `${t.name}  [${ops.join("|")}]` : t.name;
     return `${nameLine}\n  ${t.description}`;
   }).join("\n\n");

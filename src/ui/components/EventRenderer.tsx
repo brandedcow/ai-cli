@@ -41,5 +41,12 @@ export function EventRenderer({ event }: { event: AppEvent }) {
           <Text dimColor>─── context trimmed to last {event.keepLast} messages ───</Text>
         </Box>
       );
+
+    case "plan_saved":
+      return (
+        <Box marginBottom={1}>
+          <Text dimColor italic>Plan saved → {event.path}</Text>
+        </Box>
+      );
   }
 }

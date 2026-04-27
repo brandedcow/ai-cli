@@ -106,10 +106,13 @@ export async function runToolCalls(
           ok = false;
           content = `Unexpected error executing tool "${name}": ${err instanceof Error ? err.message : String(err)}`;
         }
-      } else {
-        // block
+      } else if (action.action === "block") {
         ok = false;
         content = action.message;
+      } else {
+        // Fallback for completeness, though Phase 1 prevents discuss/decline here
+        ok = false;
+        content = "[tool blocked]";
       }
 
       const status: ToolStatus =
