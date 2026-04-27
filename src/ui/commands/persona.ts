@@ -21,7 +21,6 @@ export function personaCommand(
     if (!name) { pushMsg("Usage: /persona use <name>"); return; }
     try {
       const msg = persona.switchPersona(name, contextManager);
-      setContextUsage(contextManager.getUsage(chat.llmMessages));
       pushMsg(msg);
     } catch (err) {
       pushMsg(String(err instanceof Error ? err.message : err));
@@ -45,7 +44,6 @@ export function personaCommand(
     if (!name) { pushMsg("Usage: /persona remove <name>"); return; }
     try {
       const msg = persona.removePersona(name, contextManager);
-      setContextUsage(contextManager.getUsage(chat.llmMessages));
       pushMsg(msg);
     } catch (err) {
       pushMsg(String(err instanceof Error ? err.message : err));
