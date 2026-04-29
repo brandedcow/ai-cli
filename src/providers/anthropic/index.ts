@@ -119,7 +119,7 @@ export class AnthropicProvider implements Provider {
           });
         return [...msgs, { role: "assistant", content: assistantContent }];
       },
-      (msgs, results, userTexts) => {
+      (msgs, results) => {
         const toolResults: Anthropic.Messages.ToolResultBlockParam[] = results.map((r) => ({
           type: "tool_result",
           tool_use_id: r.id,
@@ -127,12 +127,7 @@ export class AnthropicProvider implements Provider {
           is_error: r.isError,
         }));
 
-        const textBlocks: Anthropic.Messages.TextBlockParam[] = userTexts.map((t) => ({
-          type: "text",
-          text: t,
-        }));
-
-        return [...msgs, { role: "user", content: [...toolResults, ...textBlocks] }];
+        return [...msgs, { role: "user", content: toolResults }];
       },
       { onToken, onToolCall, onToolConfirm, onAssistantTurn, signal, cwd, configDir, tempDir }
     ) as Promise<StreamResult>;

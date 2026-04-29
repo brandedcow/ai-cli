@@ -12,7 +12,9 @@ import {
 export const AI_CLI_DIR = join(homedir(), ".ai-cli");
 export const PERSONAS_DIR = join(AI_CLI_DIR, "personas");
 
-export interface Persona extends Resource {}
+export interface Persona extends Resource {
+  policy?: string;
+}
 
 const personaManager = new ResourceManager<Persona>(
   PERSONAS_DIR,

@@ -6,7 +6,6 @@ export * from "./list_directory.js";
 export * from "./grep_search.js";
 export * from "./glob.js";
 export * from "./web_fetch.js";
-export * from "./ask_user.js";
 export * from "./enter_plan_mode.js";
 export * from "./activate_skill.js";
 export * from "./save_memory.js";

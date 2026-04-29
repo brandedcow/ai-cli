@@ -39,8 +39,7 @@ export async function runAgentLoop<TMsg, TState = any>(
   ) => TMsg[],
   addToolResults: (
     msgs: TMsg[],
-    results: { id: string; content: string; isError?: boolean }[],
-    userTexts: string[]
+    results: { id: string; content: string; isError?: boolean }[]
   ) => TMsg[],
   callbacks: RunLoopCallbacks
 ): Promise<{ text: string; thought: string; messages: TMsg[] }> {
@@ -68,7 +67,7 @@ export async function runAgentLoop<TMsg, TState = any>(
     // Notify UI that this intermediate turn's thinking+text is complete, before tools run.
     callbacks.onAssistantTurn?.(thought, text);
 
-    const { results, userTexts, discussMsg, cancelRequested } = await runToolCalls(
+    const { results, cancelRequested } = await runToolCalls(
       toolCalls,
       callbacks.onToolCall,
       callbacks.onToolConfirm,
@@ -78,11 +77,11 @@ export async function runAgentLoop<TMsg, TState = any>(
       callbacks.tempDir
     );
 
-    if (callbacks.signal?.aborted || cancelRequested || discussMsg) {
+    if (callbacks.signal?.aborted || cancelRequested) {
       break;
     }
 
-    currentMessages = addToolResults(currentMessages, results, userTexts);
+    currentMessages = addToolResults(currentMessages, results);
   }
 
   return {

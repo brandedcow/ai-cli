@@ -31,6 +31,7 @@ import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { inferLanguage } from "../../utils/files.js";
 import { savePlanToFile } from "../../utils/plans.js";
 import { execute as executeCommand } from "../commands/registry.js";
+import { loadPolicies, type PolicySet } from "../../core/policy.js";
 import type { AppProps, AppMode } from "../types.js";
 
 export function App({
@@ -44,10 +45,17 @@ export function App({
   const columns = stdout?.columns ?? 80;
 
   const [mode, setMode] = useState<AppMode>("normal");
+  const policies = useMemo(
+    () => loadPolicies(
+      process.env.AI_CLI_CONFIG_DIR ?? `${process.env.HOME ?? ""}/.ai-cli`,
+      process.cwd(),
+    ),
+    [],
+  );
 
   const chat = useChatManager();
-  const tools = useToolCoordinator(mode);
   const persona = usePersonaLifecycle(initialPersona);
+  const tools = useToolCoordinator(mode, persona.persona?.policy, policies);
   const skill = useSkillLifecycle();
 
   const [inputValue, setInputValue] = useState("");

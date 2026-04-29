@@ -50,13 +50,10 @@ export class OllamaProvider implements Provider {
       (msgs, text, thought, toolCalls, rawOllamaToolCalls) => {
         return [...msgs, { role: "assistant", content: text, tool_calls: rawOllamaToolCalls }];
       },
-      (msgs, results, userTexts) => {
+      (msgs, results) => {
         const next = [...msgs];
         for (const r of results) {
           next.push({ role: "tool", tool_call_id: r.id, content: r.content });
-        }
-        for (const t of userTexts) {
-          next.push({ role: "user", content: t });
         }
         return next;
       },

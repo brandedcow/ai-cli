@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import type { ToolConfirmAction } from "../../core/chat.js";
+import type { ToolConfirmAction } from "../../providers/types.js";
 import { usePicker, PICKER_OPTIONS } from "../hooks/usePicker.js";
 import { PickerUI } from "./PickerUI.js";
 import { getCommandLabel } from "./ToolCall.js";
@@ -27,8 +27,6 @@ export function ConfirmBar({ name, input, onConfirm }: ConfirmBarProps) {
       <PickerUI
         options={PICKER_OPTIONS}
         selectedIndex={picker.selectedIndex}
-        text={picker.text}
-        noteMode={picker.noteMode}
       />
     </Box>
   );

@@ -1,8 +1,8 @@
 import type { ToolStatus } from "../tools/index.js";
 
 export type ToolConfirmAction =
-  | { action: "allow"; text?: string }
-  | { action: "discuss" }
+  | { action: "approve" }
+  | { action: "trust" }
   | { action: "decline" }
   | { action: "block"; message: string };
 

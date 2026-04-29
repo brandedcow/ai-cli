@@ -1,5 +1,5 @@
 import React from "react";
-import type { ToolConfirmAction } from "../../core/chat.js";
+import type { ToolConfirmAction } from "../../providers/types.js";
 import { InputBar } from "./InputBar.js";
 import { ConfirmBar } from "./ConfirmBar.js";
 import { FileWriteConfirmBar } from "./FileWriteConfirmBar.js";
@@ -23,11 +23,7 @@ export function ActiveToolOverlay({
   isLoading,
   inputResetKey,
 }: ActiveToolOverlayProps) {
-  if (
-    pendingConfirm &&
-    pendingConfirm.name === "file_manager" &&
-    (pendingConfirm.input.operation as string) === "write"
-  ) {
+  if (pendingConfirm && pendingConfirm.name === "write_file") {
     return (
       <FileWriteConfirmBar
         path={pendingConfirm.input.path as string}

@@ -126,8 +126,6 @@ export function FileWriteConfirmBar({
         <PickerUI
           options={PICKER_OPTIONS}
           selectedIndex={picker.selectedIndex}
-          text={picker.text}
-          noteMode={picker.noteMode}
         />
       </Box>
     </Box>

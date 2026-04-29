@@ -121,7 +121,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (name, _input, _result, status) => calls.push({ name, status }),
-        async (): Promise<ToolConfirmAction> => ({ action: "allow" })  // approve
+        async (): Promise<ToolConfirmAction> => ({ action: "approve" })
       );
 
       expect(calls).toHaveLength(1);
@@ -129,10 +129,8 @@ describe("streamResponse — Anthropic provider", () => {
       expect(calls[0].name).toBe("shell_exec");
     });
 
-    it("calls onToolCall with status:denied when discussed", async () => {
-      mockStream
-        .mockReturnValueOnce(toolStream("shell_exec", '{"command":"rm -rf /"}'))
-        .mockReturnValueOnce(textStream("ok"));
+    it("calls onToolCall with status:denied when declined", async () => {
+      mockStream.mockReturnValueOnce(toolStream("shell_exec", '{"command":"rm -rf /"}'));
 
       const calls: Array<{ status: ToolStatus; result: string }> = [];
       await streamResponse(
@@ -142,14 +140,14 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (_name, _input, result, status) => calls.push({ status, result }),
-        async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+        async (): Promise<ToolConfirmAction> => ({ action: "decline" })
       );
 
       expect(calls[0].status).toBe("denied");
-      expect(calls[0].result).toBe("[tool execution paused — user wants to discuss]");
+      expect(calls[0].result).toBe("[cancelled]");
     });
 
-    it("does not execute tool when discuss is chosen", async () => {
+    it("does not execute tool when declined", async () => {
       mockStream.mockReturnValueOnce(toolStream("shell_exec", '{"command":"echo x"}'));
 
       await streamResponse(
@@ -159,10 +157,9 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+        async (): Promise<ToolConfirmAction> => ({ action: "decline" })
       );
 
-      // discuss: stream may be called again for LLM to respond, but tool not executed
       expect(vi.mocked(registry.executeTool)).not.toHaveBeenCalled();
     });
 
@@ -178,7 +175,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async (): Promise<ToolConfirmAction> => ({ action: "allow" })
+        async (): Promise<ToolConfirmAction> => ({ action: "approve" })
       );
 
       const secondCallMessages = mockStream.mock.calls[1][0].messages as Array<{
@@ -204,7 +201,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         (_name, _input, _result, status) => calls.push({ status }),
-        async (): Promise<ToolConfirmAction> => ({ action: "allow" })
+        async (): Promise<ToolConfirmAction> => ({ action: "approve" })
       );
 
       expect(calls[0].status).toBe("error");
@@ -223,7 +220,7 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async (): Promise<ToolConfirmAction> => ({ action: "allow" })
+        async (): Promise<ToolConfirmAction> => ({ action: "approve" })
       );
 
       const secondCallMessages = mockStream.mock.calls[1][0].messages as Array<{
@@ -236,10 +233,8 @@ describe("streamResponse — Anthropic provider", () => {
     });
   });
 
-  describe("discuss loop — context injection and loop guard", () => {
-    it("halts the loop when user chooses to discuss", async () => {
-      // LLM proposes tool → user chooses to discuss. 
-      // The provider should halt and not make further LLM calls in this turn.
+  describe("decline loop — halts agent loop", () => {
+    it("halts the loop when user declines", async () => {
       mockStream
         .mockReturnValueOnce(toolStream("shell_exec", '{"command":"whoami"}'))
         .mockReturnValueOnce(textStream("This should not be reached."));
@@ -251,14 +246,13 @@ describe("streamResponse — Anthropic provider", () => {
         "anthropic",
         () => {},
         undefined,
-        async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+        async (): Promise<ToolConfirmAction> => ({ action: "decline" })
       );
 
       expect(mockStream).toHaveBeenCalledTimes(1);
     });
 
-    it("terminates immediately when LLM proposes a tool and user wants to discuss", async () => {
-      // With onToolConfirm returning "discuss", the loop should halt after the first tool proposal.
+    it("terminates immediately when LLM proposes a tool and user declines", async () => {
       mockStream.mockImplementation(() => {
         return toolStream("shell_exec", '{"command":"evil"}');
       });
@@ -271,7 +265,7 @@ describe("streamResponse — Anthropic provider", () => {
           "anthropic",
           () => {},
           undefined,
-          async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+          async (): Promise<ToolConfirmAction> => ({ action: "decline" })
         )
       ).resolves.toBeDefined();
 
@@ -369,7 +363,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       undefined,
-      async (): Promise<ToolConfirmAction> => ({ action: "allow" }),
+      async (): Promise<ToolConfirmAction> => ({ action: "approve" }),
       (_thought, t) => { intermediateTexts.push(t); }
     );
 
@@ -392,7 +386,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       undefined,
-      async (): Promise<ToolConfirmAction> => ({ action: "allow" })
+      async (): Promise<ToolConfirmAction> => ({ action: "approve" })
     );
 
     expect(vi.mocked(registry.executeTool)).toHaveBeenCalledWith("shell_exec", expect.anything(), { command: "echo hi" });
@@ -407,7 +401,7 @@ describe("streamResponse — Ollama provider", () => {
       .mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [] });
 
     const confirmOrder: string[] = [];
-    const onToolConfirm = vi.fn(async (): Promise<ToolConfirmAction> => { confirmOrder.push("confirm"); return { action: "allow" }; });
+    const onToolConfirm = vi.fn(async (): Promise<ToolConfirmAction> => { confirmOrder.push("confirm"); return { action: "approve" }; });
     vi.mocked(registry.executeTool).mockImplementation(async () => { confirmOrder.push("execute"); return { isError: false, content: "out" }; });
 
     await streamResponse(
@@ -423,11 +417,9 @@ describe("streamResponse — Ollama provider", () => {
     expect(confirmOrder).toEqual(["confirm", "execute"]);
   });
 
-  it("skips executeTool when discuss is chosen", async () => {
+  it("skips executeTool when declined", async () => {
     const tc = { id: "tc1", function: { name: "shell_exec", arguments: { command: "rm -rf /" } } };
-    mockStreamOllama
-      .mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [tc] })
-      .mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [] });
+    mockStreamOllama.mockResolvedValueOnce({ text: "", thinking: "", toolCalls: [tc] });
 
     const calls: Array<{ status: ToolStatus }> = [];
     await streamResponse(
@@ -437,7 +429,7 @@ describe("streamResponse — Ollama provider", () => {
       "ollama",
       undefined,
       (_name, _input, _result, status) => calls.push({ status }),
-      async (): Promise<ToolConfirmAction> => ({ action: "discuss" })
+      async (): Promise<ToolConfirmAction> => ({ action: "decline" })
     );
 
     expect(vi.mocked(registry.executeTool)).not.toHaveBeenCalled();

@@ -61,8 +61,8 @@ describe("FileWriteConfirmBar", () => {
           onConfirm: vi.fn(),
         })
       );
-      expect(lastFrame()).toContain("Allow");
-      expect(lastFrame()).toContain("Discuss");
+      expect(lastFrame()).toContain("Allow once");
+      expect(lastFrame()).toContain("Allow for this session");
     });
 
     it("shows cursor on first option by default", () => {

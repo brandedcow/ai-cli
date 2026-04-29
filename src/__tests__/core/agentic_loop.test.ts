@@ -165,14 +165,14 @@ describe("runAgentLoop — Layer 1 (State Machine)", () => {
       expect(result.messages).toHaveLength(1); // just assistant turn
     });
 
-    it("Discuss: pauses the loop and returns current state", async () => {
+    it("Decline: halts the loop via decline (same as explicit decline)", async () => {
       const singleTurn = vi.fn().mockResolvedValue({
         text: "I want to delete files",
         thought: "Dangerous action",
         toolCalls: [{ id: "c1", name: "shell_exec", input: { command: "rm -rf /" } }]
       });
 
-      const onToolConfirm = vi.fn().mockResolvedValue({ action: "discuss" });
+      const onToolConfirm = vi.fn().mockResolvedValue({ action: "decline" });
 
       const result = await runAgentLoop(
         [],
@@ -184,8 +184,7 @@ describe("runAgentLoop — Layer 1 (State Machine)", () => {
 
       expect(registry.executeTool).not.toHaveBeenCalled();
       expect(singleTurn).toHaveBeenCalledTimes(1);
-      // discussMsg is handled in runToolCalls and causes runAgentLoop to break
-      expect(result.messages).toHaveLength(1); 
+      expect(result.messages).toHaveLength(1);
     });
   });
 

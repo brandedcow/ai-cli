@@ -22,13 +22,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("runToolCalls — allow", () => {
+describe("runToolCalls — approve", () => {
   it("executes all tools and returns results in order", async () => {
     const { results } = await runToolCalls([tool("a"), tool("b")]);
     expect(results).toHaveLength(2);
     expect(results[0].id).toBe("a");
     expect(results[1].id).toBe("b");
     expect(results.every((r) => !r.isError)).toBe(true);
+  });
+
+  it("approve action executes tool", async () => {
+    const onConfirm = vi.fn().mockResolvedValue({ action: "approve" });
+    const { results } = await runToolCalls([tool("a")], undefined, onConfirm);
+    expect(results[0].isError).toBe(false);
+    expect(results[0].content).toBe("ok");
+  });
+
+  it("trust action executes tool same as approve", async () => {
+    const onConfirm = vi.fn().mockResolvedValue({ action: "trust" });
+    const { results } = await runToolCalls([tool("a")], undefined, onConfirm);
+    expect(results[0].isError).toBe(false);
+    expect(results[0].content).toBe("ok");
   });
 });
 
@@ -41,7 +55,6 @@ describe("runToolCalls — decline", () => {
       onConfirm
     );
     expect(cancelRequested).toBe(true);
-    // All three tools must have result entries (provider needs one per tool_use block)
     expect(results).toHaveLength(3);
     expect(results.every((r) => r.isError)).toBe(true);
     expect(results[0].content).toContain("[cancelled]");
@@ -51,7 +64,7 @@ describe("runToolCalls — decline", () => {
 
   it("declined second tool: first tool executed, remaining get placeholders", async () => {
     const onConfirm = vi.fn()
-      .mockResolvedValueOnce({ action: "allow" })
+      .mockResolvedValueOnce({ action: "approve" })
       .mockResolvedValueOnce({ action: "decline" });
     const { results, cancelRequested } = await runToolCalls(
       [tool("a"), tool("b"), tool("c")],
@@ -76,20 +89,6 @@ describe("runToolCalls — decline", () => {
   });
 });
 
-describe("runToolCalls — discuss", () => {
-  it("discuss tool and all following tools get placeholders", async () => {
-    const onConfirm = vi.fn().mockResolvedValue({ action: "discuss" });
-    const { results, discussMsg } = await runToolCalls(
-      [tool("x"), tool("y")],
-      undefined,
-      onConfirm
-    );
-    expect(discussMsg).toBeTruthy();
-    expect(results).toHaveLength(2);
-    expect(results.every((r) => r.isError)).toBe(true);
-  });
-});
-
 describe("runToolCalls — block action", () => {
   it("block action marks tool as denied with message", async () => {
     const onConfirm = vi.fn().mockResolvedValue({ action: "block", message: "blocked by policy" });
@@ -98,14 +97,22 @@ describe("runToolCalls — block action", () => {
     expect(results[0].isError).toBe(true);
     expect(results[0].content).toBe("blocked by policy");
   });
-});
 
-describe("runToolCalls — allow with text", () => {
-  it("allow with text appends user message", async () => {
-    const onConfirm = vi.fn().mockResolvedValue({ action: "allow", text: "please use --dry-run" });
-    const { results, userTexts } = await runToolCalls([tool("a")], undefined, onConfirm);
-    expect(results[0].isError).toBe(false);
-    expect(userTexts).toContain("User: please use --dry-run");
+  it("block stops confirm loop — subsequent tools get placeholders", async () => {
+    const onConfirm = vi.fn()
+      .mockResolvedValueOnce({ action: "approve" })
+      .mockResolvedValueOnce({ action: "block", message: "[write_file not available in plan mode]" });
+    const { results, cancelRequested } = await runToolCalls(
+      [tool("a"), tool("b"), tool("c")],
+      undefined,
+      onConfirm
+    );
+    expect(cancelRequested).toBe(false); // block ≠ user cancel
+    expect(results).toHaveLength(3);
+    expect(results[0].isError).toBe(false); // a executed
+    expect(results[1].content).toContain("[write_file not available in plan mode]");
+    expect(results[2].content).toContain("blocked");
+    expect(onConfirm).toHaveBeenCalledTimes(2); // c never confirmed
   });
 });
 
