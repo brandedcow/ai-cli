@@ -31,7 +31,7 @@ export function EventRenderer({ event }: { event: AppEvent }) {
     case "confirmation":
       return (
         <ConfirmationItem
-          record={{ name: event.name, input: event.input, action: event.action, text: event.text }}
+          record={{ name: event.name, input: event.input, action: event.action }}
         />
       );
 

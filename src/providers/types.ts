@@ -41,4 +41,5 @@ export interface Provider {
 /** Normalized message type shared across providers */
 export type ProviderMessage =
   | { role: "user" | "assistant"; content: string }
-  | { role: "user" | "assistant"; content: unknown[] };
+  | { role: "user" | "assistant"; content: unknown[] }
+  | { role: "tool"; id: string; content: string; isError?: boolean };

@@ -53,7 +53,7 @@ class TestProvider implements Provider {
         return [...msgs, { role: "assistant", content: text, thought, tool_calls: toolCalls }]; 
       },
       (msgs, results) => {
-        return [...msgs, ...results.map(r => ({ role: "user", content: r.content }))]; // Simplified
+        return [...msgs, ...results.map(r => ({ role: "user" as const, content: r.content }))]; // Simplified
       },
       { onToken, onToolCall, onToolConfirm, onAssistantTurn, signal }
     ) as Promise<StreamResult>;

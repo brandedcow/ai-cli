@@ -55,7 +55,7 @@ export class SimulatorProvider implements Provider {
         return [...msgs, { role: "assistant", content: text, thought, tool_calls: toolCalls }]; 
       },
       (msgs, results) => {
-        return [...msgs, ...results.map(r => ({ role: "tool", id: r.id, content: r.content, isError: r.isError }))];
+        return [...msgs, ...results.map(r => ({ role: "tool" as const, id: r.id, content: r.content, isError: r.isError }))];
       },
       { onToken, onToolCall, onToolConfirm, onAssistantTurn, signal, cwd, configDir, tempDir }
     ) as Promise<StreamResult>;
