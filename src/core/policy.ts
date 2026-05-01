@@ -20,13 +20,13 @@ export interface PolicySet {
 const PLAN_ALLOWED_TOOLS = new Set([
   "read_file", "list_directory", "grep_search", "glob",
   "git_reader", "proc_monitor", "sys_telemetry", "log_streamer", "net_tool",
-  "web_fetch", "activate_skill", "save_memory",
+  "web_fetch", "activate_skill", "save_memory", "run_checks",
 ]);
 
-// Auto mode: destructive tools blocked (hard invariant)
+// Auto mode: tools requiring user confirmation (prompt, not hard-block)
 const AUTO_BLOCKED_TOOLS = new Set([
   "run_shell_command", "write_file", "replace",
-  "verify", "svc_control", "pkg_manager", "perm_admin", "cron_manager",
+  "svc_control", "pkg_manager", "perm_admin", "cron_manager",
   "enter_plan_mode",
 ]);
 

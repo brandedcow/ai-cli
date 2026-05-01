@@ -18,9 +18,9 @@ function detectCommands(cwd: string): string[] {
   }
 }
 
-export const verifyTool: ToolProvider = {
+export const runChecksTool: ToolProvider = {
   definition: {
-    name: "verify",
+    name: "run_checks",
     description:
       "Run project verification commands (type-check, build, tests). " +
       "Stops at first failure and returns its output. " +
@@ -38,7 +38,7 @@ export const verifyTool: ToolProvider = {
   },
   label(input: ToolInput): string {
     const cmds = input.commands as string[] | undefined;
-    return cmds?.length ? `verify: ${cmds.join(", ")}` : "verify";
+    return cmds?.length ? `run_checks: ${cmds.join(", ")}` : "run_checks";
   },
   async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const commands =
@@ -49,7 +49,7 @@ export const verifyTool: ToolProvider = {
     if (commands.length === 0) {
       return {
         content:
-          "verify: no commands provided and no recognizable scripts found in package.json",
+          "run_checks: no commands provided and no recognizable scripts found in package.json",
         isError: true,
       };
     }

@@ -101,9 +101,9 @@ describe("evaluateTool — plan mode", () => {
 describe("evaluateTool — auto mode", () => {
   const emptyPolicies: PolicySet = {};
 
-  it("blocks run_shell_command in auto mode", () => {
+  it("prompts for run_shell_command in auto mode", () => {
     const result = evaluateTool("run_shell_command", "auto", emptyPolicies);
-    expect(result?.action).toBe("block");
+    expect(result).toBeUndefined();
   });
 
   it("auto-approves safe tools with no policy", () => {
@@ -111,12 +111,12 @@ describe("evaluateTool — auto mode", () => {
     expect(result?.action).toBe("approve");
   });
 
-  it("mode block overrides persona allow policy in auto mode", () => {
+  it("prompts for destructive tools even when persona policy is permissive", () => {
     const policies: PolicySet = {
       permissive: { defaultAction: "allow" },
     };
     const result = evaluateTool("pkg_manager", "auto", policies, "permissive");
-    expect(result?.action).toBe("block");
+    expect(result).toBeUndefined();
   });
 });
 

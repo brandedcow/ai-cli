@@ -18,4 +18,4 @@ export * from "./perm_admin.js";
 export * from "./cron_manager.js";
 export * from "./log_streamer.js";
 export * from "./git_reader.js";
-export * from "./verify.js";
+export * from "./run_checks.js";

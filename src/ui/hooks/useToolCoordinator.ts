@@ -4,7 +4,15 @@ import type { AppEventWithoutId } from "../../types/events.js";
 import type { AppMode } from "../types.js";
 import { evaluateTool, type PolicySet } from "../../core/policy.js";
 
+function baseCommand(cmd: string): string {
+  const tokens = cmd.trim().split(/\s+/);
+  return tokens.slice(0, 2).join(" ");
+}
+
 function trustKey(name: string, input: Record<string, unknown>): string {
+  if (name === "run_shell_command" && typeof input.command === "string") {
+    return `${name}:${baseCommand(input.command)}`;
+  }
   return `${name}:${JSON.stringify(input, Object.keys(input).sort())}`;
 }
 
@@ -83,7 +91,7 @@ export function useToolCoordinator(
   // If mode changes to auto while a prompt is pending, re-evaluate
   useEffect(() => {
     if (mode === "auto" && confirmResolveRef.current && pendingConfirmRef.current) {
-      const { name, input } = pendingConfirmRef.current;
+      const { name } = pendingConfirmRef.current;
       const decision = evaluateTool(name, mode, policies, personaPolicyName);
       if (decision !== undefined) {
         setPendingConfirm(null);

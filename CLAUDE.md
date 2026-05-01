@@ -34,6 +34,9 @@ Coverage thresholds: 72% statements, 67% branches, 68% functions, 75% lines.
 | `resource_manager.ts` | Generic `ResourceManager<T>` base class for file-backed resources (personas, skills) — handles CRUD, YAML frontmatter parsing, atomic writes |
 | `commands.ts` | Slash command definitions (`/help`, `/clear`, `/model`, `/persona`, `/skill`, `/context`, `/tools`, `/exit`) |
 | `runner.ts` | `runAgentLoop<TMsg, TState>()` — generic agentic loop shared by all providers; iterates `singleTurn` → `addAssistantTurn` → tool execution → `addToolResults` until no tool calls remain or `MAX_LOOP_ITERATIONS` (32) is hit |
+| `policy.ts` | `evaluateTool(toolName, mode, policies, personaPolicyName?)` — returns approve/block/undefined (prompt user). `loadPolicies(configDir, cwd)` merges `~/.ai-cli/policies.json` + `./.ai-cli/policies.json`. `PLAN_ALLOWED_TOOLS` is a hard allowlist; `AUTO_BLOCKED_TOOLS` are destructive tools that still prompt in auto mode. Policy format: `{ [policyName]: { defaultAction: "allow"\|"deny", allow?: string[], deny?: string[] } }` |
+| `memory.ts` | `loadMemories(cwd)` reads all `.md` files from `.ai-cli/memory/` and injects them into the system prompt under a `# MEMORY` heading |
+| `repo_map.ts` | Tree-sitter-based repo map for TS/JS/JSX/TSX — extracts symbol outlines for context injection |
 
 ### Providers (`src/providers/`)
 
@@ -43,7 +46,9 @@ To add a provider: implement `Provider` and call `registerProvider(name, instanc
 
 ### Tools (`src/tools/`)
 
-Ten built-in tools in `handlers/`: `shell_exec`, `file_manager`, `proc_monitor`, `sys_telemetry`, `net_tool`, `svc_control`, `pkg_manager`, `perm_admin`, `cron_manager`, `log_streamer`. Definitions live as JSON Schema alongside each handler; `registry.ts` maps names to executors.
+Built-in tools in `handlers/` (22 total): `run_shell_command`, `read_file`, `write_file`, `replace`, `list_directory`, `grep_search`, `glob`, `web_fetch`, `git_reader`, `run_checks`, `ask_user`, `enter_plan_mode`, `activate_skill`, `save_memory`, `proc_monitor`, `sys_telemetry`, `net_tool`, `svc_control`, `pkg_manager`, `perm_admin`, `cron_manager`, `log_streamer`. Definitions live as JSON Schema alongside each handler; `registry.ts` maps names to executors.
+
+`run_checks` auto-detects `typecheck`/`build`/`test` scripts from `package.json` if no commands provided; stops at first failure and returns truncated output (100-line cap).
 
 To add a tool: export a `ToolProvider` from a new handler file, then re-export it from `handlers/index.ts`. The registry auto-discovers via `isToolProvider()`.
 
@@ -67,7 +72,7 @@ React/ink terminal UI. `App.tsx` composes state from domain hooks and delegates 
 
 Key hooks in `hooks/`:
 - `useChatManager` — owns `AppEvent[]`, streaming state, `llmMessages`, abort/cancel, `startTurn()`/`cancelTurn()`
-- `useToolCoordinator` — bridges provider's `onToolConfirm` callback to React state via a `Promise` resolve ref
+- `useToolCoordinator` — bridges provider's `onToolConfirm` callback to React state via a `Promise` resolve ref; calls `evaluateTool()` from `policy.ts` before showing UI; tracks session-trusted tool calls (keyed by name + sorted input) to skip future prompts
 - `usePersonaLifecycle` — persona load/switch/remove and LLM interview state machine
 - `useSkillLifecycle` — skill list, LLM-driven skill generation, refresh
 - `useSkillsPanel` — open/close state + navigation for the skills selection panel
@@ -80,8 +85,8 @@ Key hooks in `hooks/`:
 `AppEvent` union (user/thinking/assistant/tool_call/confirmation/context_trim) lives in `src/types/events.ts`. `AppMode` (`"normal" | "plan" | "auto"`) and `AppProps` live in `src/ui/types.ts`.
 
 Modes:
-- **plan**: `ContextManager.setPlanMode(true)` disables file-write tools; last assistant response auto-saves to `.ai-cli/plans/`
-- **auto**: `useToolCoordinator` auto-accepts safe tool calls without prompting the user
+- **plan**: only `PLAN_ALLOWED_TOOLS` are permitted (hard block via `evaluateTool`); last assistant response auto-saves to `.ai-cli/plans/`
+- **auto**: `AUTO_BLOCKED_TOOLS` (destructive tools) still prompt the user; all others auto-approve. If mode switches to auto while a prompt is pending, `useToolCoordinator` re-evaluates and resolves automatically.
 
 ### Data Flow
 

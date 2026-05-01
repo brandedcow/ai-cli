@@ -30,11 +30,11 @@ const mockSpawn = (
 
 const exec = async (input: any, cwd?: string) => {
   const context = { ...createToolContext(), ...(cwd ? { cwd } : {}) };
-  const { content, isError } = await registry.executeTool("verify", context, input);
+  const { content, isError } = await registry.executeTool("run_checks", context, input);
   return { ok: !isError, result: content };
 };
 
-describe("verify tool", () => {
+describe("run_checks tool", () => {
   beforeEach(() => vi.resetAllMocks());
 
   it("passes when all commands succeed", async () => {
