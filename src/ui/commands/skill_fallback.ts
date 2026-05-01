@@ -19,7 +19,6 @@ export function skillFallbackCommand(
     try {
       const s = loadSkill(name);
       const effectiveContent = args ? `${s.prompt}\n\n${args}` : s.prompt;
-      chat.pushEvent({ type: "user", text: `/${name}${args ? ` ${args}` : ""}` });
       void chat.startTurn(
         `/${name}${args ? ` ${args}` : ""}`,
         effectiveContent,

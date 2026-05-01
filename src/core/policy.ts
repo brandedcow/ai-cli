@@ -87,7 +87,9 @@ export function evaluateTool(
 
   if (mode === "auto") {
     if (AUTO_BLOCKED_TOOLS.has(toolName)) {
-      return { action: "block", message: `[${toolName} not available in auto mode]` };
+      // Prompt the user rather than hard-blocking; they opted into auto mode but
+      // destructive tools still require explicit confirmation.
+      return undefined;
     }
     // Auto mode: non-blocked tools fall through to persona/policy check, then auto-approve
   }
