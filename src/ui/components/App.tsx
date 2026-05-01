@@ -60,6 +60,7 @@ export function App({
 
   const [inputValue, setInputValue] = useState("");
   const [tabResetKey, setTabResetKey] = useState(0);
+  const slashHandledRef = useRef(false);
   const contextManagerRef = useRef(contextManager);
   const lastSavedEventIdRef = useRef<string | null>(null);
 
@@ -195,6 +196,10 @@ export function App({
 
   const handleSubmit = useCallback(
     async (value: string) => {
+      if (slashHandledRef.current) {
+        slashHandledRef.current = false;
+        return;
+      }
       const trimmed = value.trim();
       if (!trimmed) return;
 
@@ -359,6 +364,7 @@ export function App({
           if (cmd && `/${cmd.name}` !== inputValue.trim()) {
             setInputValue("");
             slashMenu.close("");
+            slashHandledRef.current = true;
             handleSlashCommand(cmd.name, "");
             return;
           }
