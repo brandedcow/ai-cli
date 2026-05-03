@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint src",
-    "lint:fix": "eslint src --fix"
+    "lint:fix": "eslint src --fix",
+    "prepare": "husky"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.54.0",
@@ -30,6 +31,12 @@
     "tree-sitter-typescript": "^0.23.2",
     "yaml": "^2.8.3"
   },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "prettier --write",
+      "eslint --fix"
+    ]
+  },
   "devDependencies": {
     "@types/diff": "^7.0.2",
     "@types/node": "^22.0.0",
@@ -39,7 +46,9 @@
     "@vitest/coverage-v8": "^4.1.4",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "husky": "^9.1.7",
     "ink-testing-library": "^4.0.0",
+    "lint-staged": "^16.4.0",
     "prettier": "^3.8.3",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
