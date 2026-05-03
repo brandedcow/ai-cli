@@ -31,7 +31,7 @@ function extractImports(
   parser: Parser,
   grammar: object
 ): string[] {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tree-sitter grammar type is opaque, no public type available
   parser.setLanguage(grammar as any);
   const tree = parser.parse(source);
   const specifiers: string[] = [];
@@ -114,7 +114,7 @@ function extractFileSignatures(
   parser: Parser,
   grammar: object
 ): string[] {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tree-sitter grammar type is opaque, no public type available
   parser.setLanguage(grammar as any);
   const tree = parser.parse(source);
   const lines: string[] = [];
