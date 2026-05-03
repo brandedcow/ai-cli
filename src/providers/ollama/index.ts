@@ -47,7 +47,7 @@ export class OllamaProvider implements Provider {
 
         return { text, thought: thinking, toolCalls: pendingCalls, state: toolCalls };
       },
-      (msgs, text, thought, toolCalls, rawOllamaToolCalls) => {
+      (msgs, text, _thought, _toolCalls, rawOllamaToolCalls) => {
         return [...msgs, { role: "assistant", content: text, tool_calls: rawOllamaToolCalls }];
       },
       (msgs, results) => {

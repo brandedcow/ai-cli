@@ -9,7 +9,7 @@ function tmpDir() {
   return dir;
 }
 
-const exec = async (name: string, input: any) => {
+const exec = async (name: string, input: Record<string, unknown>) => {
   const context = createToolContext();
   const { content, isError } = await registry.executeTool(name, context, input);
   return { ok: !isError, result: content };

@@ -72,7 +72,7 @@ export function useChatManager(): ChatManager {
     setLlmMessages(messages);
   }, []);
 
-  const clearHistory = useCallback((contextManager: ContextManager) => {
+  const clearHistory = useCallback((_contextManager: ContextManager) => {
     setLlmMessages([]);
     setEvents([{ type: "assistant", text: "Conversation history cleared.", id: nextId() }]);
   }, []);

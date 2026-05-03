@@ -15,7 +15,7 @@ export interface ContextMenuState {
   trimInputActive: boolean;
   trimInputValue: string;
   toggleTrim: () => void;
-  handleTrimInput: (char: string, key: any) => void;
+  handleTrimInput: (char: string, key: { backspace?: boolean; delete?: boolean }) => void;
   executeTrim: (contextManager: ContextManager, chat: ChatManager) => void;
 }
 
@@ -56,7 +56,7 @@ export function useContextMenu(): ContextMenuState {
     setTrimInputValue("");
   }, []);
 
-  const handleTrimInput = useCallback((char: string, key: any) => {
+  const handleTrimInput = useCallback((char: string, key: { backspace?: boolean; delete?: boolean }) => {
     if (key.backspace || key.delete) {
       setTrimInputValue((prev) => prev.slice(0, -1));
       return;

@@ -8,7 +8,7 @@ const real_sh = (cmd: string, timeout = 15000): string => {
   return out.trim() || "(no output)";
 };
 
-const exec = async (name: string, input: any) => {
+const exec = async (name: string, input: Record<string, unknown>) => {
   const context = createToolContext();
   const { content, isError } = await registry.executeTool(name, context, input);
   return { ok: !isError, result: content };
@@ -39,6 +39,7 @@ describe("run_shell_command", () => {
 
   it("extracts stderr from execSync error", async () => {
     setSh(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- extending Error with stderr/stdout buffers for test
       const err = new Error("Command failed") as any;
       err.stderr = Buffer.from("error: something went wrong");
       err.stdout = Buffer.from("");

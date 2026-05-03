@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { registry, createToolContext, setSh, setSpawnSafe, setIsMac } from "../../tools/index.js";
 import { tmpdir } from "os";
 
-const exec = async (name: string, input: any) => {
+const exec = async (name: string, input: Record<string, unknown>) => {
   const context = createToolContext();
   const { content, isError } = await registry.executeTool(name, context, input);
   return { ok: !isError, result: content };

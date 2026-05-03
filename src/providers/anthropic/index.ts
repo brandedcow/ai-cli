@@ -71,11 +71,11 @@ export class AnthropicProvider implements Provider {
               if (event.delta.type === "text_delta" && block.type === "text") {
                 block.text += event.delta.text;
                 iterText += event.delta.text;
-                onToken ? onToken(event.delta.text, false) : process.stdout.write(event.delta.text);
+                if (onToken) { onToken(event.delta.text, false); } else { process.stdout.write(event.delta.text); }
               } else if (event.delta.type === "thinking_delta" && block.type === "thinking") {
                 block.thinking += event.delta.thinking;
                 iterThought += event.delta.thinking;
-                onToken ? onToken(event.delta.thinking, true) : process.stdout.write(event.delta.thinking);
+                if (onToken) { onToken(event.delta.thinking, true); } else { process.stdout.write(event.delta.thinking); }
               } else if (event.delta.type === "input_json_delta" && block.type === "tool_use") {
                 block.inputJson += event.delta.partial_json;
               }
@@ -98,7 +98,7 @@ export class AnthropicProvider implements Provider {
 
         return { text: iterText, thought: iterThought, toolCalls, state: blocks };
       },
-      (msgs, text, thought, toolCalls, blocks) => {
+      (msgs, _text, _thought, _toolCalls, blocks) => {
         const assistantContent = (blocks || [])
           .filter((b): b is Block => b != null)
           .map((b) => {

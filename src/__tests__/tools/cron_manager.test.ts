@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { registry, createToolContext, setSh, setSpawnSafe, setIsMac } from "../../tools/index.js";
 
-const exec = async (name: string, input: any) => {
+const exec = async (name: string, input: Record<string, unknown>) => {
   const context = createToolContext();
   const { content, isError } = await registry.executeTool(name, context, input);
   return { ok: !isError, result: content };
@@ -87,7 +87,7 @@ describe("cron_manager", () => {
   });
 
   it("add returns error when crontab install fails", async () => {
-    setSpawnSafe((cmd, args) => {
+    setSpawnSafe((_cmd, args) => {
       if (args[0] === "-l") return { stdout: "", stderr: "", exitCode: 1 };
       // crontab <tmpfile> fails
       return { stdout: "", stderr: "permission denied", exitCode: 1 };
@@ -102,7 +102,7 @@ describe("cron_manager", () => {
   });
 
   it("remove returns error when crontab install fails", async () => {
-    setSpawnSafe((cmd, args) => {
+    setSpawnSafe((_cmd, args) => {
       if (args[0] === "-l") return { stdout: "* * * * * echo hi", stderr: "", exitCode: 0 };
       return { stdout: "", stderr: "permission denied", exitCode: 1 };
     });

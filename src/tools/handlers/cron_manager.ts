@@ -30,7 +30,7 @@ export const cronManagerTool: ToolProvider = {
     if (op === "remove") return `cron remove ${input.pattern ?? ""}`.trim();
     return "cron list";
   },
-  async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
+  async execute(_context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
 
     try {

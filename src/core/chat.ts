@@ -1,11 +1,11 @@
 import React from "react";
 import { render } from "ink";
-import { BASE_SYSTEM_PROMPT, DEFAULT_MODEL } from "./config.js";
+import { DEFAULT_MODEL } from "./config.js";
 import { DEFAULT_OLLAMA_MODEL } from "../providers/ollama/api.js";
 import { type ToolStatus } from "../tools/index.js";
 import { App } from "../ui/components/App.js";
 import { getProvider } from "../providers/index.js";
-import { loadPersona, type Persona } from "./persona.js";
+import { loadPersona } from "./persona.js";
 import { ContextManager } from "./context.js";
 
 export type { ToolConfirmAction } from "../providers/types.js";

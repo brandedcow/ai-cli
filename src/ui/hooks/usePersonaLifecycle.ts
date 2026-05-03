@@ -1,16 +1,15 @@
 import { useState, useCallback, useRef, useMemo } from "react";
-import { 
-  loadPersona, 
-  listPersonas, 
-  removePersona as removePersonaFs, 
-  getPersonaFilePath, 
-  saveInterviewPersona, 
-  extractPersonaFromLLMOutput, 
+import {
+  loadPersona,
+  listPersonas,
+  removePersona as removePersonaFs,
+  saveInterviewPersona,
+  extractPersonaFromLLMOutput,
   PERSONA_INTERVIEW_SYSTEM_PROMPT,
-  type Persona 
+  type Persona
 } from "../../core/persona.js";
 import { streamInterview } from "../../core/chat.js";
-import type { AppEvent, AppEventWithoutId } from "../../types/events.js";
+import type { AppEventWithoutId } from "../../types/events.js";
 import type { ContextManager } from "../../core/context.js";
 import type { ChatMessage } from "../components/Message.js";
 

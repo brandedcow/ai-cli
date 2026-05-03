@@ -8,7 +8,7 @@ export function personaCommand(
   persona: Pick<PersonaLifecycle, "switchPersona" | "startInterview" | "runInterviewTurn" | "removePersona" | "persona">,
   chat: Pick<ChatManager, "pushEvent" | "llmMessages">,
   contextManager: ContextManager,
-  setContextUsage: (u: ContextUsage) => void,
+  _setContextUsage: (u: ContextUsage) => void,
   model: string,
   provider: string,
 ): void {

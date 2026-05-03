@@ -29,6 +29,7 @@ class TestProvider implements Provider {
     _model: string,
     _system: string,
     onToken?: (token: string, isThinking: boolean) => void,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mirrors Provider interface ToolStatus
     onToolCall?: (name: string, input: Record<string, unknown>, result: string, status: any) => void,
     onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>,
     onAssistantTurn?: (thought: string, text: string) => void,
@@ -82,7 +83,7 @@ describe("runAgentLoop — Layer 2 (Provider Contract)", () => {
     vi.mocked(registry.executeTool).mockResolvedValue({ content: "tool output", isError: false });
 
     const events: string[] = [];
-    const onAssistantTurn = (thought: string, text: string) => {
+    const onAssistantTurn = (_thought: string, text: string) => {
       events.push(`assistant_turn: ${text}`);
     };
     const onToolCall = () => {

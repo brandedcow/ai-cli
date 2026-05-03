@@ -1,4 +1,4 @@
-import { resolve, isAbsolute, relative } from "path";
+import { resolve, relative } from "path";
 import { homedir, tmpdir } from "os";
 
 /**

@@ -54,6 +54,7 @@ describe("Integration Suite", () => {
 
       registerProvider("simulator", simulator);
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- input is opaque in integration test
       const onToolCall = (name: string, _input: any, _result: string, status: string) => {
         events.push(`tool:${name}:${status}`);
       };
@@ -90,6 +91,7 @@ describe("Integration Suite", () => {
         }),
         (msgs) => {
           const toolMsg = msgs.find(m => m.role === "tool" && m.id === "t1");
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ProviderMessage doesn't expose isError on type
           if (toolMsg && (toolMsg as any).isError) {
             return {
               thought: "The command failed. I will list files instead.",
@@ -108,6 +110,7 @@ describe("Integration Suite", () => {
 
       registerProvider("simulator-error", simulator);
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- input is opaque in integration test
       const onToolCall = (name: string, _input: any, _result: string, status: string) => {
         events.push(`tool:${name}:${status}`);
       };
@@ -170,7 +173,9 @@ describe("Integration Suite", () => {
 
       const lastToolMsg = result.messages.find(m => m.role === "tool");
       expect(lastToolMsg).toBeDefined();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ProviderMessage union doesn't expose tool fields on base type
       expect((lastToolMsg as any).content).toContain('"test": true');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ProviderMessage union doesn't expose tool fields on base type
       expect((lastToolMsg as any).isError).toBeFalsy();
     });
   });

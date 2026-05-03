@@ -17,18 +17,13 @@ const mockSpawn = (
   stdout = "",
   stderr = "",
   error?: Error
-) =>
-  vi.mocked(childProcess.spawnSync).mockReturnValue({
-    status,
-    stdout,
-    stderr,
-    error,
-    pid: 0,
-    output: [],
-    signal: null,
-  } as any);
+) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial SpawnSyncReturns shape sufficient for test
+  const ret = { status, stdout, stderr, error, pid: 0, output: [], signal: null } as any;
+  return vi.mocked(childProcess.spawnSync).mockReturnValue(ret);
+};
 
-const exec = async (input: any, cwd?: string) => {
+const exec = async (input: Record<string, unknown>, cwd?: string) => {
   const context = { ...createToolContext(), ...(cwd ? { cwd } : {}) };
   const { content, isError } = await registry.executeTool("run_checks", context, input);
   return { ok: !isError, result: content };
@@ -46,7 +41,9 @@ describe("run_checks tool", () => {
 
   it("fails fast on first failure and returns its output", async () => {
     vi.mocked(childProcess.spawnSync)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial SpawnSyncReturns shape sufficient for test
       .mockReturnValueOnce({ status: 1, stdout: "", stderr: "error: type mismatch", error: undefined, pid: 0, output: [], signal: null } as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial SpawnSyncReturns shape sufficient for test
       .mockReturnValueOnce({ status: 0, stdout: "tests passed", stderr: "", error: undefined, pid: 0, output: [], signal: null } as any);
 
     const { ok, result } = await exec({ commands: ["npm run build", "npm test"] });
@@ -100,7 +97,9 @@ describe("run_checks tool", () => {
 
   it("reports multiple passing commands", async () => {
     vi.mocked(childProcess.spawnSync)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial SpawnSyncReturns shape sufficient for test
       .mockReturnValueOnce({ status: 0, stdout: "", stderr: "", error: undefined, pid: 0, output: [], signal: null } as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial SpawnSyncReturns shape sufficient for test
       .mockReturnValueOnce({ status: 0, stdout: "", stderr: "", error: undefined, pid: 0, output: [], signal: null } as any);
 
     const { ok, result } = await exec({ commands: ["npm run build", "npm test"] });

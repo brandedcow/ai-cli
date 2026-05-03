@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { registry, createToolContext, setSh, setSpawnSafe, setIsMac } from "../../tools/index.js";
 
-const exec = async (name: string, input: any) => {
+const exec = async (name: string, input: Record<string, unknown>) => {
   const context = createToolContext();
   const { content, isError } = await registry.executeTool(name, context, input);
   return { ok: !isError, result: content };
@@ -14,7 +14,7 @@ chriskang 456 0.5 grep -i node`;
 
 beforeEach(() => {
   setSh((cmd) => `MOCK OUT: ${cmd}`);
-  setSpawnSafe((cmd, args) => {
+  setSpawnSafe((cmd, _args) => {
     if (cmd === "ps") return { stdout: mockPs, stderr: "", exitCode: 0 };
     return { stdout: "", stderr: "", exitCode: 0 };
   });

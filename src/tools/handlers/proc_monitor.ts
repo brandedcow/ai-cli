@@ -32,7 +32,7 @@ export const procMonitorTool: ToolProvider = {
     if (input.name) parts.push(String(input.name));
     return parts.join(" ");
   },
-  async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
+  async execute(_context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
 
     try {

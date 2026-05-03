@@ -22,6 +22,7 @@ export interface RunLoopCallbacks {
   tempDir?: string;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- TState is a generic escape hatch for provider-specific turn state
 export async function runAgentLoop<TMsg, TState = any>(
   initialMessages: TMsg[],
   singleTurn: (msgs: TMsg[]) => Promise<{

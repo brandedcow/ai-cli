@@ -20,10 +20,12 @@ describe("runAgentLoop — Layer 1 (State Machine)", () => {
     vi.resetAllMocks();
   });
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic test message accumulator
   const addAssistantTurn = (msgs: any[], text: string, thought: string, toolCalls: any[]) => {
     return [...msgs, { role: "assistant", content: text, thought, tool_calls: toolCalls }];
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic test message accumulator
   const addToolResults = (msgs: any[], results: any[]) => {
     return [...msgs, ...results.map(r => ({ role: "tool", id: r.id, content: r.content }))];
   };
@@ -87,6 +89,7 @@ describe("runAgentLoop — Layer 1 (State Machine)", () => {
     expect(singleTurn).toHaveBeenCalledTimes(2);
     // Second call should have received the tool error message
     const secondTurnMsgs = singleTurn.mock.calls[1][0];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic mock message shape
     expect(secondTurnMsgs.find((m: any) => m.role === "tool").content).toBe("Permission denied");
     expect(result.text).toBe("Sorry, that failed.");
   });
@@ -116,6 +119,7 @@ describe("runAgentLoop — Layer 1 (State Machine)", () => {
 
     expect(singleTurn).toHaveBeenCalledTimes(2);
     const secondTurnMsgs = singleTurn.mock.calls[1][0];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic mock message shape
     const toolMsg = secondTurnMsgs.find((m: any) => m.role === "tool");
     expect(toolMsg.content).toContain('Unexpected error executing tool "shell_exec": Registry Exploded');
     expect(result.text).toBe("I handled the crash");

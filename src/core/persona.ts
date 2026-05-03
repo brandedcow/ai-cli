@@ -32,18 +32,18 @@ function migrateLegacyPersonas(): void {
       const filepath = join(PERSONAS_DIR, file);
       try {
         const raw = readFileSync(filepath, "utf-8");
-        const parsed = parse(raw);
-        if (parsed && typeof parsed === "object" && (parsed as any).name && (parsed as any).prompt) {
+        const parsed = parse(raw) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object" && parsed.name && parsed.prompt) {
           const persona: Persona = {
-            name: (parsed as any).name,
-            description: (parsed as any).description,
-            prompt: (parsed as any).prompt,
+            name: parsed.name as string,
+            description: parsed.description as string | undefined,
+            prompt: parsed.prompt as string,
           };
           personaManager.save(persona);
           unlinkSync(filepath);
         }
-      } catch (err) {
-        console.error(`Failed to migrate persona ${file}:`, err);
+      } catch (e) {
+        console.error(`Failed to migrate persona ${file}:`, e);
       }
     }
   }
@@ -54,7 +54,7 @@ export function initAiCliDir(): void {
   try {
     mkdirSync(PERSONAS_DIR, { recursive: true });
     migrateLegacyPersonas();
-  } catch (err) {
+  } catch {
     throw new Error(`Cannot create configuration directory at ${AI_CLI_DIR}. Please check folder permissions.`);
   }
 }
@@ -122,7 +122,7 @@ export function updatePersona(name: string, newContent: string): void {
  * History removed. Returns empty array for compatibility.
  * @deprecated Use file system metadata (mtime) for recency/versioning instead.
  */
-export function listPersonaHistory(name: string): Array<{ version: number; path: string }> {
+export function listPersonaHistory(_name: string): Array<{ version: number; path: string }> {
    return [];
  }
 

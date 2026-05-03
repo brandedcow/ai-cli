@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { registry, createToolContext, setSh, setIsMac, ToolValidationError } from "../../tools/index.js";
 import type { ToolProvider } from "../../tools/index.js";
 
-const exec = async (name: string, input: any) => {
+const exec = async (name: string, input: Record<string, unknown>) => {
   const context = createToolContext();
   const { content, isError } = await registry.executeTool(name, context, input);
   return { ok: !isError, result: content };
@@ -37,6 +37,7 @@ describe("executeTool — dispatcher", () => {
   });
 
   it("catches errors and returns ok:false", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- intentionally passing wrong type to test error handling
     const { ok, result } = await exec("file_manager", { operation: "read", path: 123 as any });
     expect(ok).toBe(false);
     expect(result).toBeDefined();

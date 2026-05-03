@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { OllamaToolCall } from "../../../providers/ollama/api.js";
-import { streamOllama } from "../../../providers/ollama/api.js";
 
 vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 

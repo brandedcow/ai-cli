@@ -22,7 +22,7 @@ export const svcControlTool: ToolProvider = {
     const op = String(input.operation ?? "");
     return input.service ? `${op} ${input.service}` : op;
   },
-  async execute(context: ToolContext, input: ToolInput): Promise<ToolResult> {
+  async execute(_context: ToolContext, input: ToolInput): Promise<ToolResult> {
     const op = input.operation as string;
     const svc = input.service as string | undefined;
 

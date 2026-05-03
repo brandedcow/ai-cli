@@ -10,5 +10,5 @@ export type AppEvent = (
   | { type: "context_trim"; keepLast: number }
 ) & { id: string };
 
-type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never;
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type AppEventWithoutId = DistributiveOmit<AppEvent, "id">;

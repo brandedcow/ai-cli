@@ -24,6 +24,7 @@ export class SimulatorProvider implements Provider {
     _model: string,
     _system: string,
     onToken?: (token: string, isThinking: boolean) => void,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mirrors Provider interface ToolStatus
     onToolCall?: (name: string, input: Record<string, unknown>, result: string, status: any) => void,
     onToolConfirm?: (name: string, input: Record<string, unknown>) => Promise<ToolConfirmAction>,
     onAssistantTurn?: (thought: string, text: string) => void,

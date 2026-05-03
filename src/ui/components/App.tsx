@@ -24,14 +24,12 @@ import { useChatManager } from "../hooks/useChatManager.js";
 import { useToolCoordinator } from "../hooks/useToolCoordinator.js";
 import { usePersonaLifecycle } from "../hooks/usePersonaLifecycle.js";
 import { useSkillLifecycle } from "../hooks/useSkillLifecycle.js";
-import { ALL_COMMANDS } from "../../core/commands.js";
-import { listPersonas, loadPersona } from "../../core/chat.js";
 import { setToolContextCallbacks } from "../../tools/context_callbacks.js";
 import { type ContextUsage, type SegmentKey } from "../../core/context.js";
 import { inferLanguage } from "../../utils/files.js";
 import { savePlanToFile } from "../../utils/plans.js";
 import { execute as executeCommand } from "../commands/registry.js";
-import { loadPolicies, type PolicySet } from "../../core/policy.js";
+import { loadPolicies } from "../../core/policy.js";
 import type { AppProps, AppMode } from "../types.js";
 
 export function App({
@@ -111,7 +109,7 @@ export function App({
         chat.pushEvent({ type: "plan_saved", path });
       }
     }
-  }, [chat.isLoading, mode, chat.events, chat.pushEvent]);
+  }, [chat, mode]);
 
   const slashMenu = useSlashMenu(inputValue, skill.skillCommands);
   const fileMenu = useFileMenu(inputValue);
@@ -191,7 +189,7 @@ export function App({
       skillsPanel,
       setContextUsage,
       setMode,
-    ], // eslint-disable-line react-hooks/exhaustive-deps
+    ],  
   );
 
   const handleSubmit = useCallback(

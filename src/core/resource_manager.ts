@@ -23,7 +23,7 @@ export class ResourceManager<T extends Resource> {
   init(): void {
     try {
       mkdirSync(this.dir, { recursive: true });
-    } catch (err) {
+    } catch {
       throw new Error(`Cannot create directory at ${this.dir}. Please check permissions.`);
     }
   }

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import * as fs from "fs";
 
 const { mockInitState } = vi.hoisted(() => ({
   mockInitState: { shouldFail: false }
@@ -9,6 +8,7 @@ vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   return {
     ...actual,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- fs mock requires any for options
     mkdirSync: (path: string, options?: any) => {
       if (mockInitState.shouldFail) throw new Error("perm error");
       return actual.mkdirSync(path, options);

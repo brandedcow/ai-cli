@@ -102,6 +102,7 @@ describe("usePicker", () => {
         return null;
       }
       render(React.createElement(TestComponent));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial Key shape for test
       capturedPicker!.handleInput("", { escape: true } as any);
       expect(onConfirm).toHaveBeenCalledWith({ action: "decline" });
     });
@@ -116,6 +117,7 @@ describe("usePicker", () => {
         return null;
       }
       render(React.createElement(TestComponent));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial Key shape for test
       const consumed = capturedPicker!.handleInput("", { tab: true, shift: true } as any);
       expect(consumed).toBe(false);
       expect(onConfirm).not.toHaveBeenCalled();

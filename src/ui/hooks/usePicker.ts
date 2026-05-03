@@ -24,7 +24,11 @@ export interface UsePickerReturn {
 
 export function usePicker(onConfirm: (result: ToolConfirmAction) => void): UsePickerReturn {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  // Sync ref during render so event handlers always read the latest value without
+  // stale closures when sequential key events (e.g. nav then confirm) fire in the
+  // same synchronous batch before a re-render.
   const selectedIndexRef = useRef(selectedIndex);
+  // eslint-disable-next-line react-hooks/refs -- intentional: sync ref during render for event handler access
   selectedIndexRef.current = selectedIndex;
 
   function handleInput(char: string, key: Key): boolean {
